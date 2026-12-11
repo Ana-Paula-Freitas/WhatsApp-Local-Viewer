@@ -23,3 +23,6 @@ __pycache__/
 WhatsApp-dir-sample/
 # Imported WhatsApp chat exports
 imported-chats/
+
+# Static site build (GitHub Pages)
+_site/

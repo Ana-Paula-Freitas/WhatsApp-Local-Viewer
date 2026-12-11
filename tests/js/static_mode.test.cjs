@@ -1,0 +1,230 @@
+// Tests for static/js/static-mode.js (browser-only viewer). Run with: node --test tests/js/
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const test = require("node:test");
+const zlib = require("node:zlib");
+
+const staticMode = require(path.join(__dirname, "..", "..", "static", "js", "static-mode.js"));
+
+const ANDROID_DIRECT = `05/03/2024 09:15 - As mensagens e ligações são protegidas com a criptografia de ponta a ponta.
+05/03/2024 09:16 - Ana: Bom dia! Tudo bem?
+05/03/2024 09:17 - Bruno: Tudo ótimo
+e com você?
+05/03/2024 09:18 - Bruno: IMG-20240305-WA0001.jpg (arquivo anexado)
+Olha essa foto
+05/03/2024 09:19 - Ana: <Mídia oculta>
+05/03/2024 09:20 - Bruno: Mensagem apagada
+05/03/2024 09:21 - Ana: Vou chegar às 10:30 <Mensagem editada>
+`;
+
+const IOS_GROUP = `‎[12/01/24, 18:00:01] Família: ‎As mensagens e ligações são protegidas com a criptografia de ponta a ponta.
+‎[12/01/24, 18:00:02] Família: ‎Ana criou o grupo "Família"
+[12/01/24, 18:01:00] Ana: Oi, pessoal!
+[12/01/24, 18:02:30] Carlos: ‎<anexado: 00000003-PHOTO-2024-01-12-18-02-30.jpg>
+[12/01/24, 18:03:00] +55 11 98765-4321: Chegando
+[12/01/24, 18:04:00] Saiury: Oi
+‎[12/01/24, 18:05:00] Carlos: ‎Esta mensagem foi apagada.
+`;
+
+// Minimal zip writer: each entry is stored or deflated, so both reader paths are exercised.
+const buildZip = (entries) => {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const [name, content, deflate] of entries) {
+    const data = Buffer.from(content);
+    const payload = deflate ? zlib.deflateRawSync(data) : data;
+    const nameBytes = Buffer.from(name, "utf8");
+    const crc = zlib.crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt16LE(deflate ? 8 : 0, 8);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(payload.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(nameBytes.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0x0800, 8);
+    central.writeUInt16LE(deflate ? 8 : 0, 10);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(payload.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(nameBytes.length, 28);
+    central.writeUInt32LE(offset, 42);
+    locals.push(local, nameBytes, payload);
+    centrals.push(central, nameBytes);
+    offset += local.length + nameBytes.length + payload.length;
+  }
+  const directory = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
+};
+
+const zipFile = (fileName, entries) => new File([buildZip(entries)], fileName, { type: "application/zip" });
+
+const importForm = (file, me = "") => {
+  const form = new FormData();
+  form.set("file", file);
+  form.set("me", me);
+  return form;
+};
+
+const newApi = () => staticMode.createApi(staticMode.createLibrary());
+
+const bruno = () =>
+  zipFile("Conversa do WhatsApp com Bruno.zip", [
+    ["Conversa do WhatsApp com Bruno.txt", ANDROID_DIRECT, true],
+    ["IMG-20240305-WA0001.jpg", Buffer.from([0xff, 0xd8, 0x66, 0x61, 0x6b, 0x65]), false],
+  ]);
+
+test("parseChatText splits Android messages, attachments, system notices and edits", () => {
+  const parsed = staticMode.parseChatText(ANDROID_DIRECT, "Bruno");
+  assert.deepEqual(parsed.senders, ["Ana", "Bruno"]);
+  assert.equal(parsed.messages.length, 7);
+  assert.equal(parsed.messages[0].sender, null);
+  assert.equal(parsed.messages[2].text, "Tudo ótimo\ne com você?");
+  assert.equal(parsed.messages[3].attachment, "IMG-20240305-WA0001.jpg");
+  assert.equal(parsed.messages[3].text, "Olha essa foto");
+  assert.equal(parsed.messages[6].text, "Vou chegar às 10:30");
+  const date = parsed.messages[1].date;
+  assert.deepEqual([date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes()], [2024, 2, 5, 9, 16]);
+});
+
+test("parseChatText handles iOS group exports with bidi marks", () => {
+  const parsed = staticMode.parseChatText(IOS_GROUP, "Família");
+  assert.deepEqual(parsed.senders, ["Ana", "Carlos", "+55 11 98765-4321", "Saiury"]);
+  assert.equal(parsed.messages[1].sender, null);
+  assert.equal(parsed.messages[1].text, 'Ana criou o grupo "Família"');
+  assert.equal(parsed.messages[3].attachment, "00000003-PHOTO-2024-01-12-18-02-30.jpg");
+});
+
+test("chat titles and participant ids follow the Python importer", () => {
+  assert.equal(staticMode.chatTitleFromFilename("Conversa do WhatsApp com Ana Maria.txt"), "Ana Maria");
+  assert.equal(staticMode.chatTitleFromFilename("Família.zip"), "Família");
+  assert.equal(staticMode.participantJid("+55 11 98765-4321"), "5511987654321@s.whatsapp.net");
+  assert.match(staticMode.participantJid("Bruno"), /^importado-bruno-[0-9a-f]{10}@s\.whatsapp\.net$/);
+});
+
+test("importing a zip serves chats, messages, media, search and info like the Flask API", async () => {
+  const api = newApi();
+  const imported = await (await api("/api/import", { method: "POST", body: importForm(bruno(), "Ana") })).json();
+  assert.deepEqual(imported, {
+    chat_id: 1,
+    chat_name: "Bruno",
+    is_group: false,
+    message_count: 7,
+    media_count: 1,
+    replaced_existing: false,
+  });
+
+  const chats = await (await api("/api/chats?tab=all&limit=200&offset=0")).json();
+  assert.deepEqual(chats.counts, { all: 1, groups: 0, archived: 0 });
+  assert.equal(chats.chats[0].last_message_text, "Vou chegar às 10:30");
+
+  const page = await (await api("/api/chats/1/messages?limit=100")).json();
+  assert.equal(page.next_before, null);
+  assert.equal(page.messages[0].text, "Vou chegar às 10:30");
+  assert.equal(page.messages[0].is_from_me, true);
+  const image = page.messages.find((message) => message.media);
+  assert.equal(image.media.kind, "image");
+  assert.equal(image.media.mime_type, "image/jpeg");
+  assert.equal(image.message_type, 1);
+  assert.match(image.media.url, /^blob:/);
+  const deleted = page.messages.find((message) => message.message_type === 59);
+  assert.equal(deleted.text, "");
+  const system = page.messages.find((message) => message.message_type === 10);
+  assert.match(system.text, /criptografia/);
+
+  const search = await (await api("/api/chats?tab=all&q=FOTO")).json();
+  assert.deepEqual(
+    search.message_results.map((result) => result.snippet),
+    ["Olha essa foto"]
+  );
+
+  const info = await (await api("/api/chats/1/info")).json();
+  assert.equal(info.group, null);
+  assert.equal(info.chat_name, "Bruno");
+  assert.equal((await api("/api/chats/99/messages")).status, 404);
+});
+
+test("message pages are newest first with a cursor for older messages", async () => {
+  const api = newApi();
+  await api("/api/import", { method: "POST", body: importForm(bruno()) });
+  const first = await (await api("/api/chats/1/messages?limit=3")).json();
+  assert.equal(first.messages.length, 3);
+  const older = await (await api(`/api/chats/1/messages?limit=3&before=${first.next_before}`)).json();
+  assert.ok(older.messages[0].message_id < first.messages[2].message_id);
+});
+
+test("group imports expose members and resolve direct chats", async () => {
+  const api = newApi();
+  const group = zipFile("Família.zip", [["_chat.txt", IOS_GROUP, true]]);
+  const imported = await (await api("/api/import", { method: "POST", body: importForm(group, "Ana") })).json();
+  assert.equal(imported.is_group, true);
+  assert.equal(imported.chat_name, "Família");
+
+  const info = await (await api(`/api/chats/${imported.chat_id}/info`)).json();
+  assert.deepEqual(
+    info.group.members.map((member) => member.name),
+    ["+55 11 98765-4321", "Carlos", "Saiury"]
+  );
+  assert.equal(info.group.members[0].phone, "+5511987654321");
+
+  const missing = zipFile("Conversa do WhatsApp com Carlos.zip", [["Conversa do WhatsApp com Carlos.txt", "", false]]);
+  assert.equal((await api("/api/import", { method: "POST", body: importForm(missing) })).status, 400);
+
+  const groups = await (await api("/api/chats?tab=groups")).json();
+  assert.deepEqual(groups.counts, { all: 1, groups: 1, archived: 0 });
+});
+
+test("re-importing the same chat replaces it instead of duplicating", async () => {
+  const api = newApi();
+  await api("/api/import", { method: "POST", body: importForm(bruno()) });
+  const again = await (await api("/api/import", { method: "POST", body: importForm(bruno()) })).json();
+  assert.equal(again.chat_id, 1);
+  assert.equal(again.replaced_existing, true);
+  const chats = await (await api("/api/chats?tab=all")).json();
+  assert.equal(chats.chats.length, 1);
+});
+
+test("import errors are reported as 400 with a message", async () => {
+  const api = newApi();
+  const notZip = new File([Buffer.from("not a zip")], "x.zip");
+  const notZipResponse = await api("/api/import", { method: "POST", body: importForm(notZip) });
+  assert.equal(notZipResponse.status, 400);
+  assert.match((await notZipResponse.json()).error, /não é um \.zip válido/);
+
+  const wrongMe = await api("/api/import", { method: "POST", body: importForm(bruno(), "Zé") });
+  assert.equal(wrongMe.status, 400);
+  assert.match((await wrongMe.json()).error, /Participantes encontrados: Ana, Bruno/);
+
+  const noTxt = zipFile("x.zip", [["foto.jpg", "x", false]]);
+  assert.match((await (await api("/api/import", { method: "POST", body: importForm(noTxt) })).json()).error, /não contém o \.txt/);
+});
+
+test("contact cards become vCards", async () => {
+  const api = newApi();
+  const vcard = "BEGIN:VCARD\nVERSION:3.0\nFN:Maria Souza\nTEL;type=CELL:+55 11 91234-5678\nEND:VCARD\n";
+  const text = "05/03/2024 09:16 - Bruno: Maria Souza.vcf (arquivo anexado)\n05/03/2024 09:17 - Ana: Valeu\n";
+  const file = zipFile("Conversa do WhatsApp com Bruno.zip", [
+    ["Conversa do WhatsApp com Bruno.txt", text, true],
+    ["Maria Souza.vcf", vcard, true],
+  ]);
+  await api("/api/import", { method: "POST", body: importForm(file, "Ana") });
+  const page = await (await api("/api/chats/1/messages")).json();
+  const card = page.messages.find((message) => message.vcard);
+  assert.equal(card.message_type, 4);
+  assert.equal(card.media, null);
+  assert.deepEqual(card.vcard.numbers, ["+55 11 91234-5678"]);
+  assert.equal(card.vcard.name, "Maria Souza");
+});

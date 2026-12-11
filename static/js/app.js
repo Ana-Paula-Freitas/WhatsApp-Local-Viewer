@@ -24,6 +24,9 @@
   };
 
   const UI_LOCALE = "pt-BR";
+  // In the static (GitHub Pages) build, static-mode.js answers /api requests inside the browser.
+  const staticApi = typeof window.wlvStaticApi === "function" ? window.wlvStaticApi : null;
+  const apiFetch = (url, options) => (staticApi ? staticApi(url, options) : fetch(url, options));
   const SIDEBAR_WIDTH_KEY = "whatsapp_viewer_sidebar_width";
   const THEME_STORAGE_KEY = "whatsapp_viewer_theme";
 
@@ -397,12 +400,32 @@
     window.history.replaceState({}, "", `${url.pathname}?${url.searchParams.toString()}`);
   };
 
+  const isEmptyImportLibrary = () =>
+    Boolean(initialState.import_enabled) && !state.query && !(state.counts.all || 0) && !(state.counts.archived || 0);
+
+  const renderWelcome = () => `
+    <div class="welcome">
+      <h2>Veja suas conversas exportadas do WhatsApp</h2>
+      <p>No WhatsApp, abra uma conversa → <em>Mais</em> → <em>Exportar conversa</em> e escolha aqui o arquivo <code>.zip</code>.</p>
+      ${
+        staticApi
+          ? "<p>O arquivo é lido só no seu navegador: nada é enviado para a internet, e as conversas somem ao fechar a página.</p>"
+          : ""
+      }
+      <button type="button" class="import-primary welcome-import" data-open-import="true">Importar conversa (.zip)</button>
+    </div>
+  `;
+
   const selectedChat = () =>
     [...state.chats, ...state.messageResults].find((chat) => chat.chat_id === state.selectedChatId);
 
   const renderChats = () => {
     if (!state.chats.length && !state.messageResults.length) {
-      chatListNode.innerHTML = '<li class="empty-state">Nenhuma conversa encontrada.</li>';
+      chatListNode.innerHTML = isEmptyImportLibrary()
+        ? `<li class="empty-state">Nenhuma conversa ainda.
+            <button type="button" class="import-primary welcome-import" data-open-import="true">Importar conversa (.zip)</button>
+          </li>`
+        : '<li class="empty-state">Nenhuma conversa encontrada.</li>';
       return;
     }
 
@@ -612,7 +635,10 @@
     }
 
     if (!state.messages.length) {
-      messagesNode.innerHTML = '<div class="empty-state">Nenhuma mensagem para exibir.</div>';
+      messagesNode.innerHTML =
+        !chat && isEmptyImportLibrary()
+          ? renderWelcome()
+          : '<div class="empty-state">Nenhuma mensagem para exibir.</div>';
       return;
     }
 
@@ -758,7 +784,7 @@
     if (state.query) {
       params.set("q", state.query);
     }
-    const response = await fetch(`/api/chats?${params.toString()}`);
+    const response = await apiFetch(`/api/chats?${params.toString()}`);
     if (!response.ok) {
       state.loadingChats = false;
       return;
@@ -817,7 +843,7 @@
     }
 
     try {
-      const response = await fetch(`/api/chats/${selectedChatId}/messages?${params.toString()}`);
+      const response = await apiFetch(`/api/chats/${selectedChatId}/messages?${params.toString()}`);
       if (!response.ok) {
         return;
       }
@@ -858,7 +884,7 @@
       return;
     }
 
-    const response = await fetch(`/api/direct-chat?jid=${encodeURIComponent(normalizedJid)}`);
+    const response = await apiFetch(`/api/direct-chat?jid=${encodeURIComponent(normalizedJid)}`);
     if (!response.ok) {
       return;
     }
@@ -974,7 +1000,7 @@
     }
     const cacheKey = String(state.selectedChatId);
     if (!state.infoCache[cacheKey]) {
-      const response = await fetch(`/api/chats/${state.selectedChatId}/info`);
+      const response = await apiFetch(`/api/chats/${state.selectedChatId}/info`);
       if (!response.ok) {
         return;
       }
@@ -1167,6 +1193,30 @@
     });
     cancelButton.addEventListener("click", () => importDialog.close());
 
+    const finishImport = async (payload) => {
+      try {
+        window.localStorage.setItem(ME_STORAGE_KEY, meInput.value.trim());
+      } catch (_error) {
+        // Ignore storage failures.
+      }
+      setStatus(`${payload.message_count} mensagens importadas de “${payload.chat_name}”.`);
+      document.querySelector(".error-banner")?.remove();
+      importForm.reset();
+      importDialog.close();
+      state.query = "";
+      searchInput.value = "";
+      state.tab = payload.is_group ? "groups" : "all";
+      state.selectedChatId = payload.chat_id;
+      await fetchChats({ reset: true });
+      await fetchMessages({ replaceCurrent: true, preservePosition: false });
+    };
+
+    document.addEventListener("click", (event) => {
+      if (event.target instanceof Element && event.target.closest("[data-open-import]")) {
+        importButton.click();
+      }
+    });
+
     importForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       const formData = new FormData(importForm);
@@ -1182,6 +1232,17 @@
           const body = await response.json().catch(() => ({}));
           return new Error(body.error || `Falha na importação (HTTP ${response.status}).`);
         };
+
+        if (staticApi) {
+          setStatus("Lendo o arquivo…");
+          formData.set("me", meInput.value.trim());
+          const response = await apiFetch("/api/import", { method: "POST", body: formData });
+          if (!response.ok) {
+            throw await failure(response);
+          }
+          await finishImport(await response.json());
+          return;
+        }
 
         // Send the zip in chunks: proxies such as Codespaces port forwarding reject large request bodies (HTTP 413).
         const startResponse = await fetch("/api/import/uploads", { method: "POST" });
@@ -1216,17 +1277,9 @@
         if (!response.ok) {
           throw await failure(response);
         }
-        const payload = await response.json();
-        try {
-          window.localStorage.setItem(ME_STORAGE_KEY, meInput.value.trim());
-        } catch (_error) {
-          // Ignore storage failures.
-        }
-        setStatus(`${payload.message_count} mensagens importadas de “${payload.chat_name}”.`);
-        const params = new URLSearchParams({ tab: payload.is_group ? "groups" : "all", chat: String(payload.chat_id) });
-        window.location.assign(`/?${params.toString()}`);
+        await finishImport(await response.json());
       } catch (error) {
-        const message = error instanceof TypeError
+        const message = error instanceof TypeError && !staticApi
           ? "Falha na importação. Verifique se o visualizador ainda está em execução."
           : error.message;
         setStatus(message, true);

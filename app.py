@@ -1269,9 +1269,7 @@ def index() -> str:
     import_enabled = _import_enabled()
     initial_state["import_enabled"] = import_enabled
     if import_enabled and not _get_app_config().chat_db_path.exists():
-        error_message = (
-            "Nenhuma conversa ainda. Use o botão de importar para adicionar uma conversa exportada do WhatsApp (.zip)."
-        )
+        error_message = ""  # The page shows a welcome screen with an import button instead.
     return render_template("index.html", initial_state=initial_state, error_message=error_message)
 
 

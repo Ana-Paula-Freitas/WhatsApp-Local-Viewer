@@ -37,3 +37,17 @@ tidy:
 	@uv run ruff format . --no-cache
 	@echo ">>> Tidying JSON files..."
 	@find . -name '*.json' -print0 | xargs -0 -I {} uv run python -m json.tool --indent 4 {} {}
+
+test:
+	@echo ">>> Python tests..."
+	@uv run python -m unittest
+	@echo ">>> JavaScript tests (static site)..."
+	@node --test tests/js/*.test.cjs
+
+# Build the browser-only viewer (GitHub Pages) into ./_site and serve it locally
+site:
+	@uv run build_site.py --output _site
+
+serve-site: site
+	@echo ">>> Open http://127.0.0.1:8000"
+	@uv run python -m http.server 8000 --bind 127.0.0.1 --directory _site

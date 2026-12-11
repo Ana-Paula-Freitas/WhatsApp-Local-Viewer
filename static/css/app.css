@@ -1466,3 +1466,38 @@ body.is-resizing .sidebar-resizer {
   white-space: pre-wrap;
   box-shadow: 0 1px 0.5px var(--bubble-shadow);
 }
+
+.welcome {
+  margin: auto;
+  max-width: 460px;
+  padding: 28px 28px 24px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--notice-bg), transparent 6%);
+  box-shadow: 0 1px 3px var(--bubble-shadow);
+  text-align: center;
+  line-height: 1.5;
+}
+
+.welcome h2 {
+  margin: 0 0 10px;
+  font-size: 1.25rem;
+}
+
+.welcome p {
+  margin: 0 0 10px;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+}
+
+.welcome-import {
+  margin-top: 8px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.empty-state .welcome-import {
+  display: block;
+  margin: 12px auto 0;
+}

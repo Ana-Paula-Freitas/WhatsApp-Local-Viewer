@@ -104,6 +104,9 @@
     <p class="import-hint">
       No WhatsApp (em português), abra uma conversa → <em>Mais</em> → <em>Exportar conversa</em> e escolha aqui o
       arquivo <code>.zip</code> gerado. Importar a mesma conversa de novo substitui a cópia anterior.
+      {% if initial_state.static_mode %}
+      O arquivo é lido só no seu navegador: nada é enviado para a internet.
+      {% endif %}
     </p>
     <label class="import-field">
       <span>Conversa exportada (.zip)</span>
@@ -127,4 +130,10 @@
 {% endif %}
 
 <script id="initial-state" type="application/json">{{ initial_state | tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+{% if initial_state.static_mode %}
+<script src="{{ static_asset_url('js/static-mode.js') }}" defer></script>
+{% endif %}
 {% endblock %}

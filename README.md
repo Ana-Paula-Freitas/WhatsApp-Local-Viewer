@@ -1,5 +1,7 @@
 # WhatsApp Local Viewer
 
+**English** · [Português (Brasil)](README.pt-BR.md)
+
 Browse your WhatsApp chats from the macOS app directly in your browser — no uploads, no cloud, no third-party servers. Everything runs locally on your machine.
 
 It reads WhatsApp's SQLite databases in **read-only mode** and serves a WhatsApp Web-like interface at `localhost`. Your data never leaves your device.
@@ -96,6 +98,27 @@ The import library contains a `ChatStorage.sqlite` with the same layout the view
 
 ---
 
+## 🌐 Browser-only version (GitHub Pages)
+
+The same viewer also ships as a static site that needs no server and no installation: open the page, pick an exported
+chat `.zip`, and read it. The zip is opened **inside your browser** — nothing is uploaded, nothing is stored, and the
+chats are gone when you close the tab (import the zip again next time).
+
+- Only exported chats (`.zip`) are supported here; reading WhatsApp's data folders needs the local app.
+- Very large exports (many videos) use more browser memory.
+
+**Publish it:** in the repository go to **Settings → Pages → Build and deployment** and choose **GitHub Actions** as the
+source. Every push to `main` then runs the tests and publishes the site with
+[`.github/workflows/pages.yml`](.github/workflows/pages.yml), at `https://<user>.github.io/<repository>/`.
+
+**Try it locally:**
+
+```bash
+make serve-site   # builds ./_site and serves it at http://127.0.0.1:8000
+```
+
+---
+
 ## 🔒 Read-only guarantee
 
 This app only reads your WhatsApp data — it never modifies anything (the only writes are zip imports into a separate
@@ -119,11 +142,19 @@ make setup
 **2. Start the viewer**
 
 ```bash
+# WhatsApp for Mac data (default directory)
 uv run app.py
+
+# Any other data directory, or an import library for exported .zip chats
+uv run app.py --whatsapp-dir ./imported-chats
 ```
+
+Use `--host` and `--port` to change where the server listens (default `127.0.0.1:5000`).
 
 **3. Open in your browser**
 
 ```
 http://127.0.0.1:5000
 ```
+
+On GitHub Codespaces, open the forwarded port 5000 from the **Ports** tab instead.
