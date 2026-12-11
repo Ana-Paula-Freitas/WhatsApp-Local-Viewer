@@ -124,6 +124,10 @@ def build_media_attachment(raw_path: str, media_url: str, backup_dir: Path) -> M
     resolved = resolve_media_path(raw_path, backup_dir)
     mime_type, kind = classify_media(resolved)
     file_name = resolved.name if resolved else Path(raw_path).name
+    try:
+        file_size = resolved.stat().st_size if resolved else None
+    except OSError:
+        file_size = None
     return MediaAttachment(
         raw_path=raw_path,
         url=media_url,
@@ -131,6 +135,7 @@ def build_media_attachment(raw_path: str, media_url: str, backup_dir: Path) -> M
         kind=kind,
         file_name=file_name,
         available=resolved is not None,
+        file_size=file_size,
     )
 
 

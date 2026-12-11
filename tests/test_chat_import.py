@@ -16,8 +16,10 @@ from app import create_app
 from chat_import import (
     IMPORT_LIBRARY_MARKER,
     ChatImportError,
+    ParsedChat,
     can_import_into,
     chat_title_from_filename,
+    detect_owner,
     import_chat_zip,
     parse_chat_text,
     participant_jid,
@@ -205,6 +207,123 @@ class ImportChatZipTest(unittest.TestCase):
             import_chat_zip(_build_zip({"a.txt": ANDROID_DIRECT}), real_dir)
 
 
+IOS_DOCUMENT = (
+    "[12/08/26, 18:58:41] Ana: \u200ecomprovante2026-08-12_185841.pdf • 1 página "
+    "\u200e<anexado: 00000024-comprovante2026-08-12_185841.pdf>\n"
+    "[12/08/26, 18:59:00] Bruno: Relatório final.pdf • 12 páginas <anexado: 00000025-Relatório final.pdf>\n"
+    "[12/08/26, 19:00:00] Bruno: Olha só <anexado: 00000026-PHOTO-2026-08-12.jpg>\n"
+)
+
+
+class DocumentAttachmentTest(unittest.TestCase):
+    def test_ios_document_lines_become_attachments_without_label_text(self) -> None:
+        messages = parse_chat_text(IOS_DOCUMENT, "Bruno", SAO_PAULO).messages
+        _expect_equal(
+            [(message.attachment, message.text) for message in messages],
+            [
+                ("00000024-comprovante2026-08-12_185841.pdf", ""),
+                ("00000025-Relatório final.pdf", ""),
+                ("00000026-PHOTO-2026-08-12.jpg", "Olha só"),
+            ],
+        )
+
+    def test_android_document_with_page_count(self) -> None:
+        text = "12/08/2026 18:58 - Ana: comprovante.pdf • 2 páginas (arquivo anexado)\n"
+        message = parse_chat_text(text, "Bruno", SAO_PAULO).messages[0]
+        _expect_equal((message.attachment, message.text), ("comprovante.pdf", ""))
+
+    def test_ios_document_is_served_as_pdf_document(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            client = create_app({"WHATSAPP_DIR": str(Path(temp_dir) / "lib"), "TESTING": True}).test_client()
+            archive = _build_zip(
+                {"_chat.txt": IOS_DOCUMENT, "00000024-comprovante2026-08-12_185841.pdf": b"%PDF-1.4 fake"}
+            )
+            response = client.post(
+                "/api/import",
+                data={"file": (archive, "Conversa do WhatsApp com Bruno.zip"), "me": "Ana"},
+                content_type="multipart/form-data",
+            )
+            chat_id = response.get_json()["chat_id"]
+            messages = client.get(f"/api/chats/{chat_id}/messages").get_json()["messages"]
+            document = next(message for message in messages if message["media"])
+            _expect_equal(
+                (document["message_type"], document["text"], document["media"]["mime_type"]),
+                (8, "", "application/pdf"),
+            )
+            _expect_equal(document["media"]["file_size"], len(b"%PDF-1.4 fake"))
+
+
+class DetectOwnerTest(unittest.TestCase):
+    def _chat(self, text: str, title: str) -> ParsedChat:
+        return parse_chat_text(text, title, SAO_PAULO)
+
+    def test_direct_chat_owner_is_the_other_participant(self) -> None:
+        _expect_equal(detect_owner(self._chat(ANDROID_DIRECT, "Bruno")), "Ana")
+
+    def test_own_deleted_message_identifies_owner(self) -> None:
+        text = "05/03/2024 09:16 - Carla: Oi\n05/03/2024 09:17 - Ana: Você apagou esta mensagem\n"
+        _expect_equal(detect_owner(self._chat(text, "Família")), "Ana")
+
+    def test_direct_chat_where_only_owner_wrote(self) -> None:
+        _expect_equal(detect_owner(self._chat("05/03/2024 09:16 - Ana: Oi?\n", "Bruno")), "Ana")
+
+    def test_group_uses_known_names_then_other_chats(self) -> None:
+        group = self._chat(IOS_GROUP, "Família")
+        _expect_equal(detect_owner(group), None)
+        _expect_equal(detect_owner(group, known_names={"Ana", "Zé"}), "Ana")
+        others = [["Ana", "Bruno"], ["Ana", "Saiury"], ["Carlos", "Dani"]]
+        _expect_equal(detect_owner(group, other_chat_senders=others), "Ana")
+        _expect_equal(detect_owner(group, other_chat_senders=[["Ana", "Carlos"], ["Ana", "Carlos"]]), None)
+
+
+class ImportOwnerDetectionTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.library = Path(self.temp_dir.name) / "library"
+
+    def tearDown(self) -> None:
+        self.temp_dir.cleanup()
+
+    def test_import_without_name_detects_owner_and_library_remembers_it(self) -> None:
+        direct = import_chat_zip(
+            _build_zip({"Conversa do WhatsApp com Bruno.txt": ANDROID_DIRECT}), self.library, timezone_name="UTC"
+        )
+        _expect_equal((direct.me_name, direct.me_detected), ("Ana", True))
+        outgoing = _rows(self.library, "SELECT ZISFROMME FROM ZWAMESSAGE ORDER BY Z_PK")
+        _expect_equal([row["ZISFROMME"] for row in outgoing], [0, 1, 0, 0, 1, 0, 1])
+
+        group = import_chat_zip(
+            _build_zip({"_chat.txt": IOS_GROUP}), self.library, timezone_name="UTC", source_name="Família.zip"
+        )
+        _expect_equal((group.chat_name, group.me_name, group.me_detected), ("Família", "Ana", True))
+
+    def test_explicit_name_is_not_marked_as_detected(self) -> None:
+        result = import_chat_zip(
+            _build_zip({"Conversa do WhatsApp com Bruno.txt": ANDROID_DIRECT}), self.library, me="Ana"
+        )
+        _expect_equal((result.me_name, result.me_detected), ("Ana", False))
+
+    def test_undetectable_owner_imports_without_outgoing_messages(self) -> None:
+        result = import_chat_zip(
+            _build_zip({"_chat.txt": IOS_GROUP}), self.library, timezone_name="UTC", source_name="Família.zip"
+        )
+        _expect_equal((result.me_name, result.me_detected), (None, False))
+        _expect_equal(len(_rows(self.library, "SELECT * FROM ZWAMESSAGE WHERE ZISFROMME = 1")), 0)
+
+    def test_older_library_gains_owner_columns(self) -> None:
+        self.library.mkdir()
+        (self.library / IMPORT_LIBRARY_MARKER).touch()
+        with closing(sqlite3.connect(self.library / "ChatStorage.sqlite")) as connection:
+            connection.execute(
+                "CREATE TABLE WLV_IMPORTED_CHAT (CHAT_PK INTEGER PRIMARY KEY, SOURCE_KEY TEXT UNIQUE NOT NULL, "
+                "SOURCE_FILE TEXT, MEDIA_DIR TEXT, IMPORTED_AT TEXT)"
+            )
+            connection.commit()
+        result = import_chat_zip(_build_zip({"Conversa do WhatsApp com Bruno.txt": ANDROID_DIRECT}), self.library)
+        _expect_equal(result.me_name, "Ana")
+        _expect_equal(_rows(self.library, "SELECT ME_NAME FROM WLV_IMPORTED_CHAT")[0]["ME_NAME"], "Ana")
+
+
 class ImportRouteTest(unittest.TestCase):
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
@@ -289,6 +408,81 @@ class ImportRouteTest(unittest.TestCase):
         upload_id = self.client.post("/api/import/uploads").get_json()["upload_id"]
         _expect_equal(self.client.delete(f"/api/import/uploads/{upload_id}").status_code, 204)
         _expect_equal(list(self.uploads.iterdir()), [])
+
+    def test_media_panel_lists_photos_docs_and_links(self) -> None:
+        transcript = (
+            "05/03/2024 09:16 - Bruno: IMG-20240305-WA0001.jpg (arquivo anexado)\n"
+            "05/03/2024 09:17 - Bruno: Relatorio.pdf (arquivo anexado)\n"
+            "05/03/2024 09:18 - Ana: Veja https://exemplo.com/a e http://exemplo.org\n"
+        )
+        archive = _build_zip(
+            {
+                "Conversa do WhatsApp com Bruno.txt": transcript,
+                "IMG-20240305-WA0001.jpg": b"\xff\xd8fakejpeg",
+                "Relatorio.pdf": b"%PDF-1.4",
+            }
+        )
+        response = self.client.post(
+            "/api/import",
+            data={"file": (archive, "Conversa do WhatsApp com Bruno.zip"), "me": "Ana"},
+            content_type="multipart/form-data",
+        )
+        chat_id = response.get_json()["chat_id"]
+
+        media = self.client.get(f"/api/chats/{chat_id}/media?kind=media").get_json()
+        _expect_equal([item["media"]["file_name"] for item in media["items"]], ["IMG-20240305-WA0001.jpg"])
+        _expect_equal(media["items"][0]["media"]["kind"], "image")
+        docs = self.client.get(f"/api/chats/{chat_id}/media?kind=docs").get_json()
+        _expect_equal([item["media"]["file_name"] for item in docs["items"]], ["Relatorio.pdf"])
+        links = self.client.get(f"/api/chats/{chat_id}/media?kind=links").get_json()
+        _expect_equal([item["url"] for item in links["items"]], ["https://exemplo.com/a", "http://exemplo.org"])
+        _expect_true(all(item["is_from_me"] for item in links["items"]))
+
+        messages = self.client.get(f"/api/chats/{chat_id}/messages").get_json()["messages"]
+        _expect_true(media["items"][0]["message_id"] in {message["message_id"] for message in messages})
+        _expect_equal(self.client.get(f"/api/chats/{chat_id}/media?kind=x").status_code, 400)
+        _expect_equal(self.client.get("/api/chats/999/media").status_code, 404)
+
+    def test_chat_search_dates_and_locate(self) -> None:
+        transcript = (
+            "05/03/2024 09:16 - Bruno: Bom dia, vamos à reunião?\n"
+            "05/03/2024 09:17 - Ana: Sim, a REUNIAO é às 10h\n"
+            "07/03/2024 18:00 - Bruno: Obrigado pela reunião\n"
+        )
+        archive = _build_zip({"Conversa do WhatsApp com Bruno.txt": transcript})
+        response = self.client.post(
+            "/api/import",
+            data={"file": (archive, "Conversa do WhatsApp com Bruno.zip"), "me": "Ana"},
+            content_type="multipart/form-data",
+        )
+        chat_id = response.get_json()["chat_id"]
+        messages = self.client.get(f"/api/chats/{chat_id}/messages").get_json()["messages"]
+        by_text = {message["text"]: message for message in messages}
+        first = by_text["Bom dia, vamos à reunião?"]
+        last = by_text["Obrigado pela reunião"]
+
+        search = self.client.get(f"/api/chats/{chat_id}/search?q=Reuniao").get_json()
+        _expect_equal(len(search["message_ids"]), 3)
+        _expect_equal(search["message_ids"][0], last["message_id"])
+        _expect_equal(search["message_ids"][-1], first["message_id"])
+        _expect_equal(
+            self.client.get(f"/api/chats/{chat_id}/search?q=obrigado").get_json()["message_ids"], [last["message_id"]]
+        )
+        _expect_equal(self.client.get(f"/api/chats/{chat_id}/search?q=").get_json()["message_ids"], [])
+
+        dates = self.client.get(f"/api/chats/{chat_id}/dates").get_json()
+        _expect_equal(dates["first_date"], first["message_date"])
+        _expect_equal(dates["last_date"], last["message_date"])
+
+        def locate(at: str) -> dict:
+            payload = self.client.get(f"/api/chats/{chat_id}/locate", query_string={"at": at}).get_json()
+            return {"message_id": payload["message_id"], "on_or_after": payload["on_or_after"]}
+
+        _expect_equal(locate("2000-01-01T00:00:00Z"), {"message_id": first["message_id"], "on_or_after": True})
+        _expect_equal(locate(last["message_date"]), {"message_id": last["message_id"], "on_or_after": True})
+        _expect_equal(locate("2099-01-01T00:00:00Z"), {"message_id": last["message_id"], "on_or_after": False})
+        _expect_equal(self.client.get(f"/api/chats/{chat_id}/locate?at=ontem").status_code, 400)
+        _expect_equal(self.client.get("/api/chats/999/search?q=oi").status_code, 404)
 
     def test_index_shows_import_button(self) -> None:
         _expect_true(b'id="import-button"' in self.client.get("/").data)

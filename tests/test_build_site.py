@@ -26,7 +26,9 @@ class BuildSiteTest(unittest.TestCase):
     def test_index_uses_relative_assets_and_loads_static_mode_before_app(self) -> None:
         scripts = re.findall(r'<script src="([^"]+)"', self.html)
         _expect_true(
-            [src.split("?")[0] for src in scripts] == ["static/js/static-mode.js", "static/js/app.js"], str(scripts)
+            [src.split("?")[0] for src in scripts]
+            == ["static/js/static-mode.js", "static/js/text-format.js", "static/js/app.js"],
+            str(scripts),
         )
         _expect_true('href="static/css/app.css?v=' in self.html)
         _expect_true('"/static/' not in self.html, "asset URLs must be relative for GitHub Pages subpaths")

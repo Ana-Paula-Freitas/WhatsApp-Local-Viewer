@@ -89,7 +89,10 @@ uv run app.py --whatsapp-dir ./imported-chats
 uv run chat_import.py "Conversa do WhatsApp com Fulano.zip" --library-dir ./imported-chats --me "Seu Nome"
 ```
 
-- `--me` / *Seu nome na conversa*: o seu nome como aparece na exportação, para que as suas mensagens apareçam à direita.
+- `--me` / *Seu nome na conversa* (opcional): o seu nome como aparece na exportação, para que as suas mensagens apareçam
+  à direita. Normalmente ele é identificado automaticamente — por mensagens que você apagou (*Você apagou esta
+  mensagem*), pelo nome da outra pessoa em conversas individuais ou por conversas importadas antes — então só é
+  preciso informar quando a identificação falhar.
 - Os horários são interpretados no seu fuso horário (o fuso do navegador nos uploads; `--timezone America/Sao_Paulo` na
   linha de comando).
 - Importar a mesma conversa de novo substitui a cópia anterior (útil para exportações atualizadas).

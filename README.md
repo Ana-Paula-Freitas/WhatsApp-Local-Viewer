@@ -88,7 +88,9 @@ uv run app.py --whatsapp-dir ./imported-chats
 uv run chat_import.py "Conversa do WhatsApp com Fulano.zip" --library-dir ./imported-chats --me "Your Name"
 ```
 
-- `--me` / *Your name in the chat*: your display name as it appears in the export, so your messages show on the right.
+- `--me` / *Your name in the chat* (optional): your display name as it appears in the export, so your messages show on
+  the right. Usually it is detected automatically — from messages you deleted (*Você apagou esta mensagem*), from the
+  other person's name in direct chats, or from chats imported before — so you only need it when detection fails.
 - Times are interpreted in your timezone (the browser's timezone for uploads; `--timezone America/Sao_Paulo` on the CLI).
 - Re-importing the same chat replaces the previous copy (useful for updated exports).
 - Group chats are detected automatically (more than two participants or group notices such as *criou o grupo*).

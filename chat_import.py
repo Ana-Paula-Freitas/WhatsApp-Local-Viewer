@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import shutil
 import sqlite3
 import tempfile
 import unicodedata
 import zipfile
+from collections.abc import Iterable
 from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import datetime, tzinfo
@@ -113,9 +115,14 @@ CREATE TABLE IF NOT EXISTS WLV_IMPORTED_CHAT (
     SOURCE_KEY TEXT UNIQUE NOT NULL,
     SOURCE_FILE TEXT,
     MEDIA_DIR TEXT,
-    IMPORTED_AT TEXT
+    IMPORTED_AT TEXT,
+    ME_NAME TEXT,
+    SENDERS TEXT
 );
 """
+
+# Columns added after the first release; created on older libraries by `ensure_library`.
+IMPORTED_CHAT_EXTRA_COLUMNS = {"ME_NAME": "TEXT", "SENDERS": "TEXT"}
 
 # Android: "31/12/2023 23:59 - Nome: texto"; iOS: "[31/12/2023 23:59:59] Nome: texto".
 _DIRECTIONAL_MARKS = "‎‏‪‫‬‭‮⁦⁧⁨⁩﻿"
@@ -125,10 +132,13 @@ ANDROID_LINE_PATTERN = re.compile(rf"^{_DATE},?\s+{_TIME}\s+[-–]\s+(?P<body>.*
 IOS_LINE_PATTERN = re.compile(rf"^\[{_DATE},?\s+{_TIME}\]\s+(?P<body>.*)$", re.IGNORECASE)
 SENDER_PATTERN = re.compile(r"^(?P<sender>[^:]{1,120}?):\s?(?P<text>.*)$", re.DOTALL)
 
+_PAGE_COUNT = r"(?:\s*•\s*\d+\s+p[áa]ginas?)?"
 ANDROID_ATTACHMENT_PATTERN = re.compile(
-    r"^(?P<name>[^\n/\\]+?\.[A-Za-z0-9]{1,6})\s+\(arquivo anexado\)$", re.IGNORECASE
+    rf"^(?P<name>[^\n/\\]+?\.[A-Za-z0-9]{{1,6}}){_PAGE_COUNT}\s+\(arquivo anexado\)$", re.IGNORECASE
 )
-IOS_ATTACHMENT_PATTERN = re.compile(r"^<anexado:\s*(?P<name>[^>\n/\\]+)>$", re.IGNORECASE)
+# iOS documents put the title and page count before the tag: "a.pdf • 1 página <anexado: 0001-a.pdf>".
+IOS_ATTACHMENT_PATTERN = re.compile(r"^(?P<before>.*?)\s*<anexado:\s*(?P<name>[^>\n/\\]+)>$", re.IGNORECASE)
+DOCUMENT_LABEL_PATTERN = re.compile(rf"^[^\n]*\.[A-Za-z0-9]{{1,6}}{_PAGE_COUNT}$", re.IGNORECASE)
 EDITED_SUFFIX_PATTERN = re.compile(r"\s*<(?:esta )?mensagem (?:foi )?editada>\s*$", re.IGNORECASE)
 
 DELETED_TEXTS = {
@@ -140,6 +150,9 @@ DELETED_TEXTS = {
     "essa mensagem foi apagada",
     "essa mensagem foi apagada.",
 }
+
+# Shown in the owner's own export when they deleted one of their messages.
+OWN_DELETED_TEXTS = {"você apagou esta mensagem", "você apagou esta mensagem."}
 
 GROUP_SYSTEM_HINTS = (
     "criou o grupo",
@@ -227,8 +240,10 @@ class ImportResult:
     message_count: int
     media_count: int
     replaced_existing: bool
+    me_name: str | None = None
+    me_detected: bool = False
 
-    def to_dict(self) -> dict[str, str | int | bool]:
+    def to_dict(self) -> dict[str, str | int | bool | None]:
         """Convert the import result into JSON-ready dict form."""
         return {
             "chat_id": self.chat_id,
@@ -237,6 +252,8 @@ class ImportResult:
             "message_count": self.message_count,
             "media_count": self.media_count,
             "replaced_existing": self.replaced_existing,
+            "me_name": self.me_name,
+            "me_detected": self.me_detected,
         }
 
 
@@ -279,7 +296,12 @@ def _split_attachment(text: str) -> tuple[str | None, str]:
     for pattern in (IOS_ATTACHMENT_PATTERN, ANDROID_ATTACHMENT_PATTERN):
         attachment_match = pattern.match(stripped)
         if attachment_match:
-            return attachment_match["name"].strip(), rest.strip()
+            groups = attachment_match.groupdict()
+            before = (groups.get("before") or "").strip()
+            if DOCUMENT_LABEL_PATTERN.match(before):
+                before = ""  # Document title/page count repeated by the export, not a caption.
+            caption = "\n".join(part for part in (before, rest.strip()) if part)
+            return attachment_match["name"].strip(), caption
     return None, text
 
 
@@ -418,8 +440,69 @@ def ensure_library(directory: Path) -> Path:
     database_path = directory / CHAT_DB_NAME
     with closing(sqlite3.connect(database_path)) as connection:
         connection.executescript(SCHEMA)
+        existing = {row[1] for row in connection.execute("PRAGMA table_info(WLV_IMPORTED_CHAT)")}
+        for column, column_type in IMPORTED_CHAT_EXTRA_COLUMNS.items():
+            if column not in existing:
+                connection.execute(f"ALTER TABLE WLV_IMPORTED_CHAT ADD COLUMN {column} {column_type}")
         connection.commit()
     return database_path
+
+
+def detect_owner(
+    chat: ParsedChat,
+    known_names: Iterable[str] = (),
+    other_chat_senders: Iterable[Iterable[str]] = (),
+) -> str | None:
+    """Guess which participant exported the chat (the "me" side), or None when unsure.
+
+    Evidence, strongest first: the owner's own deleted messages ("Você apagou esta mensagem");
+    a direct chat named after the other person; a name already known to be the owner; the only
+    participant shared with most previously imported chats.
+    """
+    senders = chat.senders
+    for message in chat.messages:
+        if message.sender and message.text.strip().lower() in OWN_DELETED_TEXTS:
+            return message.sender
+
+    looks_direct = not any(
+        message.sender is None and _contains_hint(message.text, GROUP_SYSTEM_HINTS) for message in chat.messages
+    )
+    if looks_direct and chat.title in senders:
+        others = [sender for sender in senders if sender != chat.title]
+        if len(others) == 1:
+            return others[0]
+    if looks_direct and len(senders) == 1 and senders[0] != chat.title and chat.title:
+        return senders[0]
+
+    known = [sender for sender in senders if sender in set(known_names)]
+    if len(known) == 1:
+        return known[0]
+
+    other_sets = [set(names) for names in other_chat_senders]
+    scores = sorted(((sum(sender in names for names in other_sets), sender) for sender in senders), reverse=True)
+    if scores and scores[0][0] >= 2 and (len(scores) == 1 or scores[0][0] > scores[1][0]):
+        return scores[0][1]
+    return None
+
+
+def _library_owner_hints(connection: sqlite3.Connection, skip_title: str) -> tuple[set[str], list[list[str]]]:
+    """Return owner names and participant lists of other chats already in the library."""
+    known: set[str] = set()
+    others: list[list[str]] = []
+    rows = connection.execute(
+        "SELECT ME_NAME, SENDERS FROM WLV_IMPORTED_CHAT WHERE substr(SOURCE_KEY, instr(SOURCE_KEY, ':') + 1) <> ?",
+        [skip_title],
+    ).fetchall()
+    for me_name, senders in rows:
+        if me_name:
+            known.add(str(me_name))
+        try:
+            parsed = json.loads(senders) if senders else []
+        except ValueError:
+            parsed = []
+        if isinstance(parsed, list):
+            others.append([str(name) for name in parsed])
+    return known, others
 
 
 def _find_chat_txt(archive: zipfile.ZipFile) -> zipfile.ZipInfo:
@@ -660,11 +743,14 @@ def import_chat_zip(
     me: str | None = None,
     timezone_name: str | None = None,
     source_name: str | None = None,
+    known_names: Iterable[str] = (),
 ) -> ImportResult:
     """Import one exported chat zip into the library and return a summary.
 
     `me` is the export owner's display name as it appears in the transcript; messages from that
-    sender are shown as outgoing. Re-importing a chat with the same title replaces the old copy.
+    sender are shown as outgoing. When it is empty the owner is detected (see `detect_owner`), also
+    using `known_names` (names the user was identified as before). Re-importing a chat with the
+    same title replaces the old copy.
     """
     zone = resolve_zone(timezone_name)
     database_path = ensure_library(library_dir)
@@ -680,6 +766,13 @@ def import_chat_zip(
         if me_name and me_name not in parsed.senders:
             participants = ", ".join(parsed.senders) or "nenhum"
             raise ChatImportError(f"'{me_name}' não aparece nesta conversa. Participantes encontrados: {participants}.")
+
+        me_detected = False
+        if me_name is None:
+            with closing(sqlite3.connect(database_path)) as connection:
+                library_known, other_senders = _library_owner_hints(connection, parsed.title)
+            me_name = detect_owner(parsed, {*known_names, *library_known}, other_senders)
+            me_detected = me_name is not None
 
         is_group = _is_group_chat(parsed, me_name)
         source_key = f"{'group' if is_group else 'direct'}:{parsed.title}"
@@ -718,14 +811,17 @@ def import_chat_zip(
                         [last_date, last_text, writer.chat_pk],
                     )
                     connection.execute(
-                        "INSERT INTO WLV_IMPORTED_CHAT (CHAT_PK, SOURCE_KEY, SOURCE_FILE, MEDIA_DIR, IMPORTED_AT) "
-                        "VALUES (?, ?, ?, ?, ?)",
+                        "INSERT INTO WLV_IMPORTED_CHAT "
+                        "(CHAT_PK, SOURCE_KEY, SOURCE_FILE, MEDIA_DIR, IMPORTED_AT, ME_NAME, SENDERS) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
                         [
                             writer.chat_pk,
                             source_key,
                             source_name or "",
                             str(media_rel_dir),
                             datetime.now().astimezone().isoformat(),
+                            me_name,
+                            json.dumps(parsed.senders, ensure_ascii=False),
                         ],
                     )
                     connection.commit()
@@ -743,6 +839,8 @@ def import_chat_zip(
         message_count=len(parsed.messages),
         media_count=writer.media_count,
         replaced_existing=previous_pk is not None,
+        me_name=me_name,
+        me_detected=me_detected,
     )
 
 
@@ -758,7 +856,9 @@ def main(argv: list[str] | None = None) -> int:
         default=Path("imported-chats"),
         help="Pasta da biblioteca de importações (padrão: ./imported-chats).",
     )
-    parser.add_argument("--me", help="Seu nome como aparece na conversa (suas mensagens ficam à direita).")
+    parser.add_argument(
+        "--me", help="Seu nome como aparece na conversa (suas mensagens ficam à direita). Padrão: detectar."
+    )
     parser.add_argument("--timezone", help="Fuso horário da exportação, ex.: America/Sao_Paulo (padrão: local).")
     args = parser.parse_args(argv)
 
@@ -775,6 +875,10 @@ def main(argv: list[str] | None = None) -> int:
         verb = "substituíd" if result.replaced_existing else "importad"
         kind, action = ("grupo", f"{verb}o") if result.is_group else ("conversa", f"{verb}a")
         print(f"✓ {kind} '{result.chat_name}' {action}: {result.message_count} mensagens, {result.media_count} anexos")
+        if result.me_detected:
+            print(f"  suas mensagens: {result.me_name} (detectado automaticamente)")
+        elif not result.me_name:
+            print("  não foi possível identificar quem é você; use --me para indicar seu nome")
     print(f"\nPara visualizar: uv run app.py --whatsapp-dir {args.library_dir}")
     return exit_code
 

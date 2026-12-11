@@ -125,6 +125,8 @@ test("importing a zip serves chats, messages, media, search and info like the Fl
     message_count: 7,
     media_count: 1,
     replaced_existing: false,
+    me_name: "Ana",
+    me_detected: false,
   });
 
   const chats = await (await api("/api/chats?tab=all&limit=200&offset=0")).json();
@@ -227,4 +229,132 @@ test("contact cards become vCards", async () => {
   assert.equal(card.media, null);
   assert.deepEqual(card.vcard.numbers, ["+55 11 91234-5678"]);
   assert.equal(card.vcard.name, "Maria Souza");
+});
+
+test("media panel endpoint lists photos, documents and links newest first", async () => {
+  const api = newApi();
+  const text = [
+    "05/03/2024 09:16 - Bruno: IMG-1.jpg (arquivo anexado)",
+    "05/03/2024 09:17 - Bruno: VID-1.mp4 (arquivo anexado)",
+    "05/03/2024 09:18 - Bruno: Relatorio.pdf (arquivo anexado)",
+    "05/03/2024 09:19 - Ana: Veja https://exemplo.com/a",
+  ].join("\n");
+  const file = zipFile("Conversa do WhatsApp com Bruno.zip", [
+    ["Conversa do WhatsApp com Bruno.txt", text, true],
+    ["IMG-1.jpg", "jpg", false],
+    ["VID-1.mp4", "mp4", true],
+    ["Relatorio.pdf", "%PDF", false],
+  ]);
+  await api("/api/import", { method: "POST", body: importForm(file, "Ana") });
+
+  const media = await (await api("/api/chats/1/media?kind=media")).json();
+  assert.deepEqual(
+    media.items.map((item) => [item.media.file_name, item.media.kind]),
+    [["VID-1.mp4", "video"], ["IMG-1.jpg", "image"]]
+  );
+  assert.match(media.items[0].media.url, /^blob:/);
+  assert.equal(media.has_more, false);
+
+  const docs = await (await api("/api/chats/1/media?kind=docs")).json();
+  assert.deepEqual(docs.items.map((item) => item.media.file_name), ["Relatorio.pdf"]);
+
+  const links = await (await api("/api/chats/1/media?kind=links")).json();
+  assert.deepEqual(links.items.map((item) => item.url), ["https://exemplo.com/a"]);
+  assert.equal(links.items[0].is_from_me, true);
+
+  const page = await (await api("/api/chats/1/media?kind=media&limit=1")).json();
+  assert.equal(page.has_more, true);
+  assert.equal((await api("/api/chats/1/media?kind=nope")).status, 400);
+});
+
+test("detectOwner follows the same evidence as the Python importer", () => {
+  const direct = staticMode.parseChatText(ANDROID_DIRECT, "Bruno");
+  assert.equal(staticMode.detectOwner(direct), "Ana");
+  const group = staticMode.parseChatText(IOS_GROUP, "Família");
+  assert.equal(staticMode.detectOwner(group), null);
+  assert.equal(staticMode.detectOwner(group, ["Ana"]), "Ana");
+  assert.equal(staticMode.detectOwner(group, [], [["Ana", "Bruno"], ["Ana", "Saiury"], ["Carlos", "Dani"]]), "Ana");
+  const deleted = staticMode.parseChatText("05/03/2024 09:16 - Carla: Oi\n05/03/2024 09:17 - Ana: Você apagou esta mensagem\n", "Grupo");
+  assert.equal(staticMode.detectOwner(deleted), "Ana");
+});
+
+test("imports without a name detect the owner and reuse it for later groups", async () => {
+  const api = newApi();
+  const direct = await (await api("/api/import", { method: "POST", body: importForm(bruno()) })).json();
+  assert.deepEqual([direct.me_name, direct.me_detected], ["Ana", true]);
+  const page = await (await api(`/api/chats/${direct.chat_id}/messages`)).json();
+  assert.equal(page.messages[0].is_from_me, true);
+
+  const group = zipFile("Família.zip", [["_chat.txt", IOS_GROUP, true]]);
+  const imported = await (await api("/api/import", { method: "POST", body: importForm(group) })).json();
+  assert.deepEqual([imported.me_name, imported.me_detected], ["Ana", true]);
+
+  const fresh = newApi();
+  const hinted = importForm(zipFile("Família.zip", [["_chat.txt", IOS_GROUP, true]]));
+  hinted.set("known_me", "Ana");
+  const withHint = await (await fresh("/api/import", { method: "POST", body: hinted })).json();
+  assert.equal(withHint.me_name, "Ana");
+  const unknown = await (await newApi()("/api/import", { method: "POST", body: importForm(group) })).json();
+  assert.deepEqual([unknown.me_name, unknown.me_detected], [null, false]);
+});
+
+test("iOS document lines (name • N páginas <anexado: …>) become PDF documents", async () => {
+  const text =
+    "[12/08/26, 18:58:41] Ana: \u200ecomprovante2026-08-12_185841.pdf • 1 página \u200e<anexado: 00000024-comprovante2026-08-12_185841.pdf>\n" +
+    "[12/08/26, 19:00:00] Bruno: Olha só <anexado: 00000026-PHOTO-2026-08-12.jpg>\n";
+  const parsed = staticMode.parseChatText(text, "Bruno");
+  assert.deepEqual(
+    parsed.messages.map((message) => [message.attachment, message.text]),
+    [
+      ["00000024-comprovante2026-08-12_185841.pdf", ""],
+      ["00000026-PHOTO-2026-08-12.jpg", "Olha só"],
+    ]
+  );
+
+  const api = newApi();
+  const file = zipFile("Conversa do WhatsApp com Bruno.zip", [
+    ["_chat.txt", text, true],
+    ["00000024-comprovante2026-08-12_185841.pdf", "%PDF-1.4 fake", false],
+  ]);
+  await api("/api/import", { method: "POST", body: importForm(file, "Ana") });
+  const page = await (await api("/api/chats/1/messages")).json();
+  const documentMessage = page.messages.find((message) => message.media);
+  assert.equal(documentMessage.message_type, 8);
+  assert.equal(documentMessage.text, "");
+  assert.equal(documentMessage.media.mime_type, "application/pdf");
+  assert.equal(documentMessage.media.file_size, 13);
+});
+
+test("search, dates and locate work inside one chat", async () => {
+  const api = newApi();
+  const transcript =
+    "05/03/2024 09:16 - Bruno: Bom dia, vamos à reunião?\n" +
+    "05/03/2024 09:17 - Ana: Sim, a REUNIAO é às 10h\n" +
+    "07/03/2024 18:00 - Bruno: Obrigado pela reunião\n";
+  const file = zipFile("Conversa do WhatsApp com Bruno.zip", [["Conversa do WhatsApp com Bruno.txt", transcript, true]]);
+  const { chat_id: chatId } = await (await api("/api/import", { method: "POST", body: importForm(file, "Ana") })).json();
+  const { messages } = await (await api(`/api/chats/${chatId}/messages?limit=100`)).json();
+  const byText = Object.fromEntries(messages.map((message) => [message.text, message]));
+  const first = byText["Bom dia, vamos à reunião?"];
+  const last = byText["Obrigado pela reunião"];
+
+  const search = await (await api(`/api/chats/${chatId}/search?q=Reuniao`)).json();
+  assert.equal(search.message_ids.length, 3);
+  assert.equal(search.message_ids[0], last.message_id);
+  assert.equal(search.message_ids[2], first.message_id);
+  assert.deepEqual((await (await api(`/api/chats/${chatId}/search?q=obrigado`)).json()).message_ids, [last.message_id]);
+
+  const dates = await (await api(`/api/chats/${chatId}/dates`)).json();
+  assert.equal(dates.first_date, first.message_date);
+  assert.equal(dates.last_date, last.message_date);
+
+  const locate = async (at) => {
+    const payload = await (await api(`/api/chats/${chatId}/locate?at=${encodeURIComponent(at)}`)).json();
+    return { message_id: payload.message_id, on_or_after: payload.on_or_after };
+  };
+  assert.deepEqual(await locate("2000-01-01T00:00:00Z"), { message_id: first.message_id, on_or_after: true });
+  assert.deepEqual(await locate(last.message_date), { message_id: last.message_id, on_or_after: true });
+  assert.deepEqual(await locate("2099-01-01T00:00:00Z"), { message_id: last.message_id, on_or_after: false });
+  assert.equal((await api(`/api/chats/${chatId}/locate?at=ontem`)).status, 400);
+  assert.equal((await api("/api/chats/99/search?q=oi")).status, 404);
 });

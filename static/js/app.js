@@ -20,10 +20,13 @@
     chatOffset: (initialState.chats || []).length,
     chatPageSize: 200,
     infoCache: {},
+    expandedMessages: new Set(),
     messageRequestToken: 0,
   };
 
   const UI_LOCALE = "pt-BR";
+  // static/ folder, resolved from this script so it also works under a GitHub Pages subpath.
+  const STATIC_BASE = new URL("../", (document.currentScript && document.currentScript.src) || window.location.href);
   // In the static (GitHub Pages) build, static-mode.js answers /api requests inside the browser.
   const staticApi = typeof window.wlvStaticApi === "function" ? window.wlvStaticApi : null;
   const apiFetch = (url, options) => (staticApi ? staticApi(url, options) : fetch(url, options));
@@ -66,6 +69,29 @@
   const imageViewerCloseButton = document.getElementById("image-viewer-close");
   const imageViewerImage = document.getElementById("image-viewer-image");
   const imageViewerCaption = document.getElementById("image-viewer-caption");
+  const imageViewerVideo = document.getElementById("image-viewer-video");
+  const imageViewerDate = document.getElementById("image-viewer-date");
+  const imageViewerGoto = document.getElementById("image-viewer-goto");
+  const imageViewerPrev = document.getElementById("image-viewer-prev");
+  const imageViewerNext = document.getElementById("image-viewer-next");
+  const chatMediaButton = document.getElementById("chat-media-button");
+  const mediaPanel = document.getElementById("media-panel");
+  const mediaPanelBody = document.getElementById("media-panel-body");
+  const mediaPanelTabs = document.getElementById("media-panel-tabs");
+  const mediaPanelClose = document.getElementById("media-panel-close");
+  const infoMediaLink = document.getElementById("info-media-link");
+  const scrollBottomButton = document.getElementById("scroll-bottom");
+  const chatSearchButton = document.getElementById("chat-search-button");
+  const chatDateButton = document.getElementById("chat-date-button");
+  const chatSearchBar = document.getElementById("chat-search-bar");
+  const chatSearchInput = document.getElementById("chat-search-input");
+  const chatSearchCount = document.getElementById("chat-search-count");
+  const chatSearchOlder = document.getElementById("chat-search-older");
+  const chatSearchNewer = document.getElementById("chat-search-newer");
+  const chatSearchClose = document.getElementById("chat-search-close");
+  const chatDatePopover = document.getElementById("chat-date-popover");
+  const chatDateInput = document.getElementById("chat-date-input");
+  const chatDateCancel = document.getElementById("chat-date-cancel");
 
   const escapeHtml = (value) =>
     String(value)
@@ -75,63 +101,8 @@
       .replaceAll('"', "&quot;")
       .replaceAll("'", "&#039;");
 
-  const formatMessageText = (value, mentions = []) => {
-    const source = String(value || "");
-    if (!source) {
-      return "";
-    }
-
-    const mentionMap = new Map(
-      (mentions || [])
-        .map((mention) => [
-          String(mention.token || ""),
-          {
-            label: String(mention.label || "").trim(),
-            jid: String(mention.jid || "").trim(),
-          },
-        ])
-        .filter(([token]) => token)
-    );
-    const tokenPattern = /(https?:\/\/[^\s<]+|www\.[^\s<]+|@[\p{L}\p{N}_]{2,32})/giu;
-
-    let cursor = 0;
-    let output = "";
-    for (const match of source.matchAll(tokenPattern)) {
-      const token = match[0];
-      const tokenIndex = match.index ?? 0;
-      output += escapeHtml(source.slice(cursor, tokenIndex));
-
-      if (/^@[\p{L}\p{N}_]{2,32}$/iu.test(token)) {
-        const mention = mentionMap.get(token);
-        const displayLabel = mention?.label || token.slice(1);
-        if (mention?.jid) {
-          output += `<button type="button" class="mention-link message-mention" data-sender-jid="${escapeHtml(
-            mention.jid
-          )}">@${escapeHtml(displayLabel)}</button>`;
-        } else {
-          output += `<span class="message-mention">@${escapeHtml(displayLabel)}</span>`;
-        }
-      } else {
-        let urlToken = token;
-        let trailing = "";
-        while (/[),.!?;:]$/.test(urlToken)) {
-          trailing = urlToken.slice(-1) + trailing;
-          urlToken = urlToken.slice(0, -1);
-        }
-        if (urlToken) {
-          const href = urlToken.toLowerCase().startsWith("www.") ? `https://${urlToken}` : urlToken;
-          output += `<a class="message-link" href="${href}" target="_blank" rel="noopener noreferrer">${escapeHtml(
-            urlToken
-          )}</a>${escapeHtml(trailing)}`;
-        } else {
-          output += escapeHtml(token);
-        }
-      }
-      cursor = tokenIndex + token.length;
-    }
-    output += escapeHtml(source.slice(cursor));
-    return output;
-  };
+  // WhatsApp text formatting (bold/italic/strike/code, links, mentions) lives in text-format.js.
+  const formatMessageText = (value, mentions = []) => window.wlvFormatMessageText(value, mentions);
 
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -492,7 +463,274 @@
     chatListNode.innerHTML = `${resultRows}${loadingRow}`;
   };
 
-  const renderMedia = (media, mediaHd) => {
+  // WhatsApp-style voice note: play button, waveform bars (decorative, seeded by the file name),
+  // draggable position, elapsed/total time and playback speed.
+  const VOICE_BAR_COUNT = 40;
+  const VOICE_SPEEDS = [1, 1.5, 2];
+
+  const voiceBarHeights = (seed) => {
+    let hash = 2166136261;
+    for (const char of String(seed)) {
+      hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+    }
+    const heights = [];
+    for (let index = 0; index < VOICE_BAR_COUNT; index += 1) {
+      hash = Math.imul(hash ^ (hash >>> 15), 2246822507) ^ index;
+      const noise = ((hash >>> 0) % 1000) / 1000;
+      const envelope = 0.55 + 0.45 * Math.sin((index / VOICE_BAR_COUNT) * Math.PI);
+      heights.push(Math.round(18 + noise * envelope * 82));
+    }
+    return heights;
+  };
+
+  const formatAudioTime = (seconds) => {
+    if (!Number.isFinite(seconds) || seconds < 0) {
+      return "0:00";
+    }
+    const whole = Math.floor(seconds);
+    return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+  };
+
+  const renderVoiceNote = (media) => {
+    const bars = voiceBarHeights(media.file_name || media.url)
+      .map((height) => `<span class="voice-bar" style="height:${height}%"></span>`)
+      .join("");
+    return `
+      <div class="media voice-note">
+        <button type="button" class="voice-play" aria-label="Reproduzir áudio"></button>
+        <div class="voice-body">
+          <div class="voice-wave" role="slider" tabindex="0" aria-label="Posição do áudio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            ${bars}
+            <span class="voice-thumb"></span>
+          </div>
+          <div class="voice-meta">
+            <span class="voice-time">0:00</span>
+            <button type="button" class="voice-speed hidden" aria-label="Velocidade de reprodução">1×</button>
+          </div>
+        </div>
+        <span class="voice-mic" aria-hidden="true"></span>
+        <audio preload="metadata" src="${escapeHtml(media.url)}"></audio>
+      </div>
+    `;
+  };
+
+  const formatBytes = (bytes) => {
+    if (!Number.isFinite(bytes) || bytes < 0) {
+      return "";
+    }
+    if (bytes < 1024) {
+      return `${bytes} B`;
+    }
+    const units = ["kB", "MB", "GB"];
+    let value = bytes / 1024;
+    let unit = 0;
+    while (value >= 1024 && unit < units.length - 1) {
+      value /= 1024;
+      unit += 1;
+    }
+    return `${value.toLocaleString(UI_LOCALE, { maximumFractionDigits: value < 10 ? 1 : 0 })} ${units[unit]}`;
+  };
+
+  const documentExtension = (fileName) => {
+    const match = /\.([a-z0-9]{1,5})$/i.exec(fileName || "");
+    return match ? match[1].toUpperCase() : "ARQ";
+  };
+
+  const isPdfMedia = (media) =>
+    Boolean(media && media.available) &&
+    (media.mime_type === "application/pdf" || /\.pdf$/i.test(media.file_name || ""));
+
+  const documentMeta = (media, pages = null) =>
+    [
+      pages ? `${pages} ${pages === 1 ? "página" : "páginas"}` : "",
+      documentExtension(media.file_name),
+      formatBytes(media.file_size),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+  // WhatsApp-style document bubble; PDFs get a first-page preview (filled in by attachPdfPreviews).
+  const renderDocument = (media) => {
+    const isPdf = isPdfMedia(media);
+    const cached = isPdf ? pdfPreviewResults.get(media.url) : null;
+    const preview = isPdf
+      ? `<span class="doc-preview${cached ? " is-ready" : ""}" data-pdf-preview="${escapeHtml(media.url)}">${
+          cached ? `<img src="${escapeHtml(cached.imageUrl)}" alt="">` : ""
+        }</span>`
+      : "";
+    return `
+      <div class="media">
+        <a class="doc-card" href="${escapeHtml(media.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(
+          media.file_name
+        )}">
+          ${preview}
+          <span class="doc-info">
+            <span class="doc-icon">${escapeHtml(documentExtension(media.file_name))}</span>
+            <span class="doc-text">
+              <span class="doc-name">${escapeHtml(media.file_name)}</span>
+              <span class="doc-meta" data-doc-meta="${escapeHtml(media.url)}" data-doc-name="${escapeHtml(
+                media.file_name
+              )}" data-doc-size="${escapeHtml(String(media.file_size ?? ""))}">${escapeHtml(
+                documentMeta(media, cached ? cached.pages : null)
+              )}</span>
+            </span>
+          </span>
+        </a>
+      </div>
+    `;
+  };
+
+  // PDF thumbnails with PDF.js (vendored, loaded on first use). Rendered when visible, two at a time.
+  const PDF_THUMB_WIDTH = 320;
+  const pdfPreviewResults = new Map(); // url -> { imageUrl, pages }
+  const pdfPreviewJobs = new Map(); // url -> Promise<{ imageUrl, pages } | null>
+  const pdfQueue = [];
+  let pdfActive = 0;
+  let pdfjsPromise = null;
+
+  const loadPdfJs = () => {
+    if (!pdfjsPromise) {
+      const base = new URL("vendor/pdfjs/", STATIC_BASE);
+      pdfjsPromise = import(new URL("pdf.min.mjs", base).href).then((pdfjs) => {
+        pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdf.worker.min.mjs", base).href;
+        return { pdfjs, fontsUrl: new URL("standard_fonts/", base).href };
+      });
+    }
+    return pdfjsPromise;
+  };
+
+  const renderPdfThumbnail = async (url) => {
+    const { pdfjs, fontsUrl } = await loadPdfJs();
+    const data = new Uint8Array(await (await fetch(url)).arrayBuffer());
+    const pdf = await pdfjs.getDocument({ data, standardFontDataUrl: fontsUrl, isEvalSupported: false }).promise;
+    try {
+      const page = await pdf.getPage(1);
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: (PDF_THUMB_WIDTH * 2) / base.width });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.min(Math.ceil(viewport.height), Math.ceil(viewport.width * 1.5));
+      await page.render({ canvas, viewport, background: "#ffffff" }).promise;
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+      return blob ? { imageUrl: URL.createObjectURL(blob), pages: pdf.numPages } : null;
+    } finally {
+      pdf.destroy();
+    }
+  };
+
+  const pumpPdfQueue = () => {
+    while (pdfActive < 2 && pdfQueue.length) {
+      const { url, resolve } = pdfQueue.shift();
+      pdfActive += 1;
+      renderPdfThumbnail(url)
+        .catch(() => null)
+        .then((result) => {
+          if (result) {
+            pdfPreviewResults.set(url, result);
+          }
+          resolve(result);
+        })
+        .finally(() => {
+          pdfActive -= 1;
+          pumpPdfQueue();
+        });
+    }
+  };
+
+  const pdfPreview = (url) => {
+    if (!pdfPreviewJobs.has(url)) {
+      pdfPreviewJobs.set(
+        url,
+        new Promise((resolve) => {
+          pdfQueue.push({ url, resolve });
+          pumpPdfQueue();
+        })
+      );
+    }
+    return pdfPreviewJobs.get(url);
+  };
+
+  const fillPdfPreview = async (node) => {
+    const url = node.dataset.pdfPreview;
+    const result = await pdfPreview(url);
+    if (!node.isConnected) {
+      return;
+    }
+    if (!result) {
+      node.classList.add("is-failed");
+      return;
+    }
+    node.innerHTML = `<img src="${escapeHtml(result.imageUrl)}" alt="">`;
+    node.classList.add("is-ready");
+    const root = node.closest(".doc-card, .media-row");
+    const meta = root ? root.querySelector("[data-doc-meta]") : null;
+    if (meta && meta.dataset.docMeta === url) {
+      const size = meta.dataset.docSize === "" ? Number.NaN : Number(meta.dataset.docSize);
+      meta.textContent = documentMeta({ file_name: meta.dataset.docName || "", file_size: size }, result.pages);
+    }
+  };
+
+  const pdfObserver =
+    "IntersectionObserver" in window
+      ? new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                pdfObserver.unobserve(entry.target);
+                fillPdfPreview(entry.target);
+              }
+            });
+          },
+          { rootMargin: "300px" }
+        )
+      : null;
+
+  const attachPdfPreviews = (root) => {
+    root.querySelectorAll("[data-pdf-preview]:not(.is-ready):not(.is-failed)").forEach((node) => {
+      if (pdfObserver) {
+        pdfObserver.observe(node);
+      } else {
+        fillPdfPreview(node);
+      }
+    });
+  };
+
+  const isVisualMedia = (media) => Boolean(media && media.available && (media.kind === "image" || media.kind === "video"));
+
+  // Photo/video thumbnail inside a bubble; clicking opens the full-screen viewer.
+  const renderVisualTile = (messageId, media, overlay = "") => {
+    const preview =
+      media.kind === "video"
+        ? `<video class="media-visual-img" src="${escapeHtml(media.url)}#t=0.1" preload="metadata" muted playsinline></video>
+           <span class="media-play" aria-hidden="true"></span>`
+        : `<img class="media-visual-img" src="${escapeHtml(media.url)}" alt="${escapeHtml(media.file_name || "")}" loading="lazy">`;
+    const label = media.kind === "video" ? "Abrir vídeo" : "Abrir foto";
+    return `<button type="button" class="media-visual is-${media.kind}" data-viewer-id="${escapeHtml(
+      String(messageId)
+    )}" aria-label="${label}">${preview}${overlay}</button>`;
+  };
+
+  // Four or more photos/videos sent in a row become one album bubble (2×2 grid, "+N" on the last tile).
+  const renderAlbum = (messages) => {
+    const shown = messages.slice(0, 4);
+    const extra = messages.length - shown.length;
+    const tiles = shown
+      .map((message, index) =>
+        renderVisualTile(
+          message.message_id,
+          message.media,
+          index === shown.length - 1 && extra > 0 ? `<span class="album-more">+${extra}</span>` : ""
+        )
+      )
+      .join("");
+    const anchors = messages
+      .slice(1)
+      .map((message) => `<span class="album-anchor" data-message-id="${escapeHtml(String(message.message_id))}"></span>`)
+      .join("");
+    return `<div class="media album">${tiles}${anchors}</div>`;
+  };
+
+  const renderMedia = (media, mediaHd, messageId) => {
     if (!media) {
       return "";
     }
@@ -501,28 +739,13 @@
         media.file_name
       )} (indisponível)</a></div>`;
     }
-    if (media.kind === "image") {
-      const viewerUrl = mediaHd && mediaHd.available ? mediaHd.url : media.url;
-      const viewerName = mediaHd && mediaHd.available ? mediaHd.file_name : media.file_name;
-      return `
-        <div class="media">
-          <button type="button" class="media-image-trigger" data-image-url="${escapeHtml(viewerUrl)}" data-image-name="${escapeHtml(
-            viewerName
-          )}">
-            <img class="message-image-thumb" src="${escapeHtml(media.url)}" alt="${escapeHtml(media.file_name)}">
-          </button>
-        </div>
-      `;
-    }
-    if (media.kind === "video") {
-      return `<div class="media"><video class="message-video" controls preload="metadata" src="${escapeHtml(media.url)}"></video></div>`;
+    if (media.kind === "image" || media.kind === "video") {
+      return `<div class="media media-single">${renderVisualTile(messageId, media)}</div>`;
     }
     if (media.kind === "audio") {
-      return `<div class="media"><audio controls src="${escapeHtml(media.url)}"></audio></div>`;
+      return renderVoiceNote(media);
     }
-    return `<div class="media"><a href="${escapeHtml(media.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(
-      media.file_name
-    )}</a></div>`;
+    return renderDocument(media);
   };
 
   const renderVCard = (vcard) => {
@@ -602,9 +825,11 @@
     `;
   };
 
+  const isEncryptionNotice = (text) => /criptografia de ponta a ponta|end-to-end encrypted/i.test(text || "");
+
   const renderSystemMessage = (message) => `
-    <div class="message-row system">
-      <div class="system-notice">${escapeHtml(message.text)}</div>
+    <div class="message-row system" data-message-id="${escapeHtml(String(message.message_id))}">
+      <div class="system-notice${isEncryptionNotice(message.text) ? " is-encryption" : ""}">${escapeHtml(message.text)}</div>
     </div>
   `;
 
@@ -613,7 +838,8 @@
       return "";
     }
     if (message.message_type === 59) {
-      return '<div class="message-placeholder is-deleted">Esta mensagem foi apagada.</div>';
+      const label = message.is_from_me ? "Você apagou esta mensagem" : "Esta mensagem foi apagada";
+      return `<div class="message-placeholder is-deleted"><span class="deleted-icon" aria-hidden="true"></span>${label}</div>`;
     }
     if (message.message_type === 14) {
       return '<div class="message-placeholder is-call">Chamada de voz</div>';
@@ -624,29 +850,93 @@
     return '<div class="message-placeholder">Mensagem não suportada.</div>';
   };
 
-  const renderMessages = () => {
-    const chat = selectedChat();
-    chatTitleNode.textContent = chat ? chat.chat_name : "Selecione uma conversa";
-    if (chat && chatHeaderAvatarNode) {
-      renderAvatarNode(chatHeaderAvatarNode, chat, chat.chat_name);
-    } else if (chatHeaderAvatarNode) {
-      chatHeaderAvatarNode.innerHTML = "?";
-      chatHeaderAvatarNode.style.background = "";
-    }
+  const ALBUM_MIN_SIZE = 4;
+  const ALBUM_MAX_GAP_MS = 3 * 60 * 1000;
 
-    if (!state.messages.length) {
-      messagesNode.innerHTML =
-        !chat && isEmptyImportLibrary()
-          ? renderWelcome()
-          : '<div class="empty-state">Nenhuma mensagem para exibir.</div>';
+  const canJoinAlbum = (message) =>
+    isVisualMedia(message.media) && !message.text && !message.reply_to && message.message_type !== 10;
+
+  // Group runs of consecutive photos/videos from the same sender (same day, minutes apart) into albums.
+  const groupAlbums = (rows) => {
+    const albums = new Map(); // first message id -> messages
+    const albumMembers = new Set(); // ids rendered inside another bubble
+    let run = [];
+    const flush = () => {
+      if (run.length >= ALBUM_MIN_SIZE) {
+        albums.set(run[0].message_id, run);
+        run.slice(1).forEach((message) => albumMembers.add(message.message_id));
+      }
+      run = [];
+    };
+    rows.forEach((message) => {
+      const previous = run[run.length - 1];
+      const sameAuthor =
+        previous &&
+        previous.is_from_me === message.is_from_me &&
+        (previous.sender_key || previous.sender_name) === (message.sender_key || message.sender_name);
+      const close =
+        previous &&
+        dayKey(previous.message_date) === dayKey(message.message_date) &&
+        new Date(message.message_date) - new Date(previous.message_date) <= ALBUM_MAX_GAP_MS;
+      if (!canJoinAlbum(message) || !sameAuthor || !close) {
+        flush();
+      }
+      if (canJoinAlbum(message)) {
+        run.push(message);
+      }
+    });
+    flush();
+    return { albums, albumMembers };
+  };
+
+  // Every photo/video loaded in the open chat, oldest first, for browsing in the viewer.
+  const chatVisualItems = () =>
+    [...state.messages]
+      .reverse()
+      .filter((message) => isVisualMedia(message.media))
+      .map((message) => ({
+        message_id: message.message_id,
+        message_date: message.message_date,
+        is_from_me: message.is_from_me,
+        text: message.text,
+        media:
+          message.media.kind === "image" && message.media_hd && message.media_hd.available ? message.media_hd : message.media,
+      }));
+
+  // Floating "↓" button, shown when the newest messages are out of view.
+  const syncScrollBottomButton = () => {
+    if (!scrollBottomButton) {
       return;
     }
+    const distance = messagesNode.scrollHeight - messagesNode.scrollTop - messagesNode.clientHeight;
+    scrollBottomButton.classList.toggle("hidden", !state.selectedChatId || distance < 400);
+  };
 
-    const rows = [...state.messages].reverse();
+  const LONG_TEXT_CHARS = 900;
+  const LONG_TEXT_LINES = 16;
+
+  const isLongText = (text) =>
+    Boolean(text) && (text.length > LONG_TEXT_CHARS || text.split("\n").length > LONG_TEXT_LINES);
+
+  const isStickerMessage = (message) =>
+    message.message_type === 15 && Boolean(message.media && message.media.available && message.media.kind === "image");
+
+  const groupKeyOf = (message) =>
+    message.is_from_me ? "me" : `in:${message.sender_key || message.sender_jid || message.sender_name || ""}`;
+
+  // HTML for a contiguous, chronological slice of the conversation that starts at the top of what
+  // is rendered (day separators, bubble tails and albums are computed within the slice).
+  const renderMessagesHtml = (rows) => {
+    const chat = selectedChat();
+    const { albums, albumMembers } = groupAlbums(rows);
     let previousDay = null;
     let previousSenderKey = null;
-    messagesNode.innerHTML = rows
+    return rows
       .map((message) => {
+        if (albumMembers.has(message.message_id)) {
+          return ""; // Rendered inside the album bubble of the first photo.
+        }
+        const album = albums.get(message.message_id) || null;
         const currentDay = dayKey(message.message_date);
         const separator = currentDay && currentDay !== previousDay ? renderDaySeparator(message.message_date) : "";
         if (currentDay) {
@@ -658,7 +948,7 @@
         }
         // Consecutive messages from the same sender form one group, like in WhatsApp:
         // only the first bubble gets the tail, sender name and avatar.
-        const groupKey = message.is_from_me ? "me" : `in:${message.sender_key || message.sender_jid || message.sender_name || ""}`;
+        const groupKey = groupKeyOf(message);
         const isFirstInGroup = Boolean(separator) || groupKey !== previousSenderKey;
         previousSenderKey = groupKey;
         const directionClass = message.is_from_me ? "outgoing" : "incoming";
@@ -687,44 +977,154 @@
                 senderJid
               )}" aria-label="${escapeHtml(`Abrir conversa com ${sender}`)}">${senderAvatarMarkup(message, sender)}</button>`
             : `<span class="message-sender-avatar">${senderAvatarMarkup(message, sender)}</span>`;
+        const isLong = isLongText(message.text);
+        const expanded = state.expandedMessages.has(message.message_id);
         const text = message.text
-          ? `<div class="message-text">${formatMessageText(message.text, message.mentions || [])}</div>`
+          ? `<div class="message-text${isLong && !expanded ? " is-collapsed" : ""}">${formatMessageText(
+              message.text,
+              message.mentions || []
+            )}</div>${
+              isLong && !expanded
+                ? `<button type="button" class="read-more" data-read-more="${escapeHtml(String(message.message_id))}">Ler mais</button>`
+                : ""
+            }`
           : "";
         const reply = renderReplyPreview(message.reply_to);
-        const media = renderMedia(message.media, message.media_hd);
+        const sticker = isStickerMessage(message);
+        const media = album
+          ? renderAlbum(album)
+          : sticker
+            ? `<div class="media sticker"><img src="${escapeHtml(message.media.url)}" alt="Figurinha" loading="lazy"></div>`
+            : renderMedia(message.media, message.media_hd, message.message_id);
+        const isVisual = !sticker && (Boolean(album) || isVisualMedia(message.media));
         const vcard = renderVCard(message.vcard);
         const callEvent = renderCallEvent(message.call_event);
         const pollEvent = renderPollEvent(message.poll_event);
         const placeholder = placeholderForMessage(message);
-        const textIsLast = Boolean((text || placeholder) && !media && !vcard && !callEvent && !pollEvent);
+        const textIsLast = Boolean((text || placeholder) && !vcard && !callEvent && !pollEvent && !(isLong && !expanded));
         const rowClasses = [
           "message-row",
           directionClass,
           isGroupIncoming ? "has-avatar" : "",
           isFirstInGroup ? "is-first" : "",
         ].join(" ");
-        const bubbleClasses = ["message", directionClass, isFirstInGroup ? "has-tail" : "", textIsLast ? "meta-inline" : ""].join(
-          " "
-        );
+        const metaOverlay = isVisual && !text && !vcard && !callEvent && !pollEvent && !placeholder;
+        const bubbleClasses = [
+          "message",
+          directionClass,
+          isFirstInGroup ? "has-tail" : "",
+          textIsLast ? "meta-inline" : "",
+          isVisual ? "is-visual" : "",
+          metaOverlay ? "meta-overlay" : "",
+          sticker ? "is-sticker" : "",
+        ].join(" ");
+        const lastMessage = album ? album[album.length - 1] : message;
 
         return `${separator}
-          <div class="${rowClasses}">
+          <div class="${rowClasses}" data-message-id="${escapeHtml(String(message.message_id))}">
             ${senderAvatarMarkupHtml}
             <article class="${bubbleClasses}">
               ${isGroupIncoming && isFirstInGroup ? senderMarkup : ""}
               ${reply}
-              ${text}
               ${media}
+              ${text}
               ${vcard}
               ${callEvent}
               ${pollEvent}
               ${placeholder}
-              <div class="message-meta">${escapeHtml(formatDate(message.message_date))}</div>
+              <div class="message-meta">${escapeHtml(formatDate(lastMessage.message_date))}</div>
             </article>
           </div>
         `;
       })
       .join("");
+  };
+
+  // Keep a playing voice note going across re-renders.
+  const withAudioResumed = (render) => {
+    const playingAudio = [...messagesNode.querySelectorAll(".voice-note audio")].find((audio) => !audio.paused);
+    const resume = playingAudio
+      ? { src: playingAudio.getAttribute("src"), time: playingAudio.currentTime, rate: playingAudio.playbackRate }
+      : null;
+    render();
+    if (!resume) {
+      return;
+    }
+    const audio = [...messagesNode.querySelectorAll(".voice-note audio")].find(
+      (node) => node.getAttribute("src") === resume.src && node.paused
+    );
+    if (audio && audio !== playingAudio) {
+      audio.currentTime = resume.time;
+      audio.playbackRate = resume.rate;
+      audio.play().catch(() => {});
+    }
+  };
+
+  const afterMessagesRendered = () => {
+    attachPdfPreviews(messagesNode);
+    applyChatSearchHighlights();
+    window.requestAnimationFrame(syncScrollBottomButton);
+  };
+
+  const renderMessages = () => {
+    const chat = selectedChat();
+    chatTitleNode.textContent = chat ? chat.chat_name : "Selecione uma conversa";
+    chatMediaButton?.classList.toggle("hidden", !chat);
+    chatSearchButton?.classList.toggle("hidden", !chat);
+    chatDateButton?.classList.toggle("hidden", !chat);
+    if (chat && chatHeaderAvatarNode) {
+      renderAvatarNode(chatHeaderAvatarNode, chat, chat.chat_name);
+    } else if (chatHeaderAvatarNode) {
+      chatHeaderAvatarNode.innerHTML = "?";
+      chatHeaderAvatarNode.style.background = "";
+    }
+
+    if (!state.messages.length) {
+      messagesNode.innerHTML =
+        !chat && isEmptyImportLibrary()
+          ? renderWelcome()
+          : '<div class="empty-state">Nenhuma mensagem para exibir.</div>';
+      return;
+    }
+
+    withAudioResumed(() => {
+      messagesNode.innerHTML = renderMessagesHtml([...state.messages].reverse());
+    });
+    afterMessagesRendered();
+  };
+
+  // Insert an older page above what is rendered, re-rendering only the first group of the current
+  // view (its tail, sender name, album or day separator may change), instead of the whole chat.
+  const prependOlderMessages = (olderNewestFirst) => {
+    const older = [...olderNewestFirst].reverse();
+    const current = [...state.messages].reverse().slice(older.length);
+    if (!older.length || !current.length || !messagesNode.querySelector(".message-row, .day-separator")) {
+      renderMessages();
+      return;
+    }
+    const first = current[0];
+    const boundary = [];
+    for (const message of current) {
+      if (groupKeyOf(message) !== groupKeyOf(first) || dayKey(message.message_date) !== dayKey(first.message_date)) {
+        break;
+      }
+      boundary.push(message);
+    }
+    const lastBoundary = boundary[boundary.length - 1];
+    const lastNode = messagesNode.querySelector(`[data-message-id="${CSS.escape(String(lastBoundary.message_id))}"]`);
+    const lastRow = lastNode ? lastNode.closest(".message-row, .message-row.system") || lastNode : null;
+    if (!lastRow || lastRow.parentElement !== messagesNode) {
+      renderMessages();
+      return;
+    }
+    withAudioResumed(() => {
+      while (messagesNode.firstChild && messagesNode.firstChild !== lastRow) {
+        messagesNode.firstChild.remove();
+      }
+      lastRow.remove();
+      messagesNode.insertAdjacentHTML("afterbegin", renderMessagesHtml([...older, ...boundary]));
+    });
+    afterMessagesRendered();
   };
 
   const scrollMessagesToBottom = ({ watchMedia = false } = {}) => {
@@ -816,7 +1216,7 @@
     state.loadingChats = false;
   };
 
-  const fetchMessages = async ({ replaceCurrent, preservePosition }) => {
+  const fetchMessages = async ({ replaceCurrent, preservePosition, limit = 100 }) => {
     const selectedChatId = state.selectedChatId;
     if (!selectedChatId) {
       state.messages = [];
@@ -828,6 +1228,16 @@
       return;
     }
 
+    if (replaceCurrent && mediaPanelState.chatId && mediaPanelState.chatId !== selectedChatId) {
+      closeMediaPanel();
+    }
+    if (replaceCurrent && chatSearch.chatId && chatSearch.chatId !== selectedChatId) {
+      closeChatSearch();
+    }
+    if (replaceCurrent) {
+      closeDatePopover();
+    }
+
     const requestToken = state.messageRequestToken + 1;
     state.messageRequestToken = requestToken;
 
@@ -837,7 +1247,7 @@
       state.loadingOlder = true;
     }
 
-    const params = new URLSearchParams({ limit: "100" });
+    const params = new URLSearchParams({ limit: String(limit) });
     if (!replaceCurrent && state.nextBefore) {
       params.set("before", state.nextBefore);
     }
@@ -853,13 +1263,15 @@
         return;
       }
 
+      state.nextBefore = payload.next_before || null;
       if (replaceCurrent) {
         state.messages = payload.messages || [];
+        state.expandedMessages.clear();
+        renderMessages();
       } else {
         state.messages = [...state.messages, ...(payload.messages || [])];
+        prependOlderMessages(payload.messages || []);
       }
-      state.nextBefore = payload.next_before || null;
-      renderMessages();
       renderChats();
       updateUrl();
 
@@ -921,14 +1333,59 @@
     infoModal.setAttribute("aria-hidden", "true");
   };
 
-  const openImageViewer = (imageUrl, imageName) => {
-    imageViewerImage.src = imageUrl;
-    imageViewerImage.alt = imageName || "Imagem da mensagem";
-    imageViewerCaption.textContent = imageName || "";
+  // Full-screen viewer for photos and videos. Opened from a bubble (single item) or from the
+  // media panel (browsable list with "Mostrar na conversa").
+  const viewerState = { items: [], index: 0, fromPanel: false };
+
+  const renderViewer = () => {
+    const item = viewerState.items[viewerState.index];
+    if (!item) {
+      return;
+    }
+    const media = item.media || {};
+    const isVideo = media.kind === "video";
+    imageViewerVideo.pause();
+    imageViewerImage.classList.toggle("hidden", isVideo);
+    imageViewerVideo.classList.toggle("hidden", !isVideo);
+    if (isVideo) {
+      imageViewerImage.src = "";
+      imageViewerVideo.src = media.url;
+    } else {
+      imageViewerVideo.removeAttribute("src");
+      imageViewerVideo.load();
+      imageViewerImage.src = media.url;
+      imageViewerImage.alt = media.file_name || "Imagem da mensagem";
+    }
+    imageViewerCaption.textContent = item.text || media.file_name || "";
+    const who = item.is_from_me ? "Você" : "";
+    const when = item.message_date ? formatDate(item.message_date) : "";
+    imageViewerDate.textContent = [who, when].filter(Boolean).join(" · ");
+    imageViewerGoto.classList.toggle("hidden", !viewerState.fromPanel || !item.message_id);
+    const browsable = viewerState.items.length > 1;
+    imageViewerPrev.classList.toggle("hidden", !browsable || viewerState.index === 0);
+    imageViewerNext.classList.toggle("hidden", !browsable || viewerState.index === viewerState.items.length - 1);
+  };
+
+  const openMediaViewer = (items, index, { fromPanel = false } = {}) => {
+    viewerState.items = items;
+    viewerState.index = index;
+    viewerState.fromPanel = fromPanel;
+    renderViewer();
     imageViewerModal.classList.remove("hidden");
     imageViewerModal.setAttribute("aria-hidden", "false");
     imageViewerCloseButton.focus();
   };
+
+  const stepViewer = (delta) => {
+    const nextIndex = viewerState.index + delta;
+    if (nextIndex < 0 || nextIndex >= viewerState.items.length) {
+      return;
+    }
+    viewerState.index = nextIndex;
+    renderViewer();
+  };
+
+  const isImageViewerOpen = () => !imageViewerModal.classList.contains("hidden");
 
   const closeImageViewer = () => {
     if (document.activeElement instanceof HTMLElement && imageViewerModal.contains(document.activeElement)) {
@@ -937,6 +1394,498 @@
     imageViewerModal.classList.add("hidden");
     imageViewerModal.setAttribute("aria-hidden", "true");
     imageViewerImage.src = "";
+    imageViewerVideo.pause();
+    imageViewerVideo.removeAttribute("src");
+    imageViewerVideo.load();
+  };
+
+  // "Mostrar na conversa": load older pages until the message is rendered, then highlight it.
+  // Status pill shown over the conversation while "Mostrar na conversa" loads older pages.
+  const jumpStatus = document.createElement("div");
+  jumpStatus.className = "jump-status hidden";
+  jumpStatus.setAttribute("role", "status");
+  jumpStatus.setAttribute("aria-live", "polite");
+  chatPanel?.append(jumpStatus);
+  let jumpToken = 0;
+  let jumpLoading = false;
+  let jumpStatusTimer = null;
+
+  const showJumpStatus = (text, { spinner = true } = {}) => {
+    jumpStatus.innerHTML = `${spinner ? '<span class="jump-spinner" aria-hidden="true"></span>' : ""}<span>${escapeHtml(text)}</span>`;
+    jumpStatus.classList.remove("hidden");
+  };
+
+  const hideJumpStatus = () => {
+    window.clearTimeout(jumpStatusTimer);
+    jumpStatus.classList.add("hidden");
+  };
+
+  const showNotice = (text, duration = 5000) => {
+    window.clearTimeout(jumpStatusTimer);
+    showJumpStatus(text, { spinner: false });
+    jumpStatusTimer = window.setTimeout(hideJumpStatus, duration);
+  };
+
+  // Keep a jumped-to message centred while photos/videos above it finish loading (they change
+  // height once loaded). Ends after a few seconds or as soon as the user scrolls or clicks.
+  const messageAnchor = { row: null, timer: null };
+
+  const releaseAnchor = () => {
+    messageAnchor.row = null;
+    window.clearTimeout(messageAnchor.timer);
+  };
+
+  const recenterAnchor = () => {
+    if (messageAnchor.row && messageAnchor.row.isConnected) {
+      messageAnchor.row.scrollIntoView({ block: "center" });
+    }
+  };
+
+  const anchorMessage = (row) => {
+    releaseAnchor();
+    messageAnchor.row = row;
+    recenterAnchor();
+    window.requestAnimationFrame(recenterAnchor);
+    messageAnchor.timer = window.setTimeout(releaseAnchor, 4000);
+  };
+
+  // Media "load" events do not bubble, so listen in the capture phase.
+  ["load", "loadedmetadata", "error"].forEach((eventName) => {
+    messagesNode.addEventListener(eventName, () => messageAnchor.row && recenterAnchor(), true);
+  });
+  ["wheel", "touchstart", "pointerdown", "keydown"].forEach((eventName) => {
+    messagesNode.addEventListener(eventName, releaseAnchor, { passive: true });
+  });
+
+  const jumpToMessage = async (messageId) => {
+    const token = ++jumpToken;
+    const isCurrent = () => token === jumpToken;
+    const isLoaded = () => state.messages.some((message) => message.message_id === messageId);
+    const chatId = state.selectedChatId;
+    const loadingText = () =>
+      `Carregando mensagens… (${state.messages.length.toLocaleString(UI_LOCALE)} carregadas)`;
+
+    window.clearTimeout(jumpStatusTimer);
+    // Only show the indicator when the search takes a moment, so quick jumps do not flicker.
+    jumpStatusTimer = window.setTimeout(() => isCurrent() && showJumpStatus(loadingText()), 250);
+    releaseAnchor();
+    jumpLoading = true;
+    try {
+      while (!isLoaded() && state.nextBefore && chatId === state.selectedChatId && isCurrent()) {
+        if (state.loadingOlder) {
+          await new Promise((resolve) => window.setTimeout(resolve, 50));
+          continue;
+        }
+        const cursorBefore = state.nextBefore;
+        await fetchMessages({ replaceCurrent: false, preservePosition: true, limit: 200 });
+        if (state.nextBefore === cursorBefore) {
+          break; // The page failed to load; stop instead of retrying forever.
+        }
+        if (!jumpStatus.classList.contains("hidden")) {
+          showJumpStatus(loadingText());
+        }
+      }
+    } finally {
+      if (isCurrent()) {
+        jumpLoading = false;
+        hideJumpStatus();
+      }
+    }
+    if (!isCurrent() || chatId !== state.selectedChatId) {
+      return;
+    }
+
+    const target = messagesNode.querySelector(`[data-message-id="${CSS.escape(String(messageId))}"]`);
+    const row = target ? target.closest(".message-row") || target : null;
+    if (!row) {
+      showJumpStatus("Não foi possível encontrar esta mensagem na conversa.", { spinner: false });
+      jumpStatusTimer = window.setTimeout(hideJumpStatus, 3000);
+      return;
+    }
+    anchorMessage(row);
+    row.classList.remove("is-highlighted");
+    void row.offsetWidth; // Restart the highlight animation.
+    row.classList.add("is-highlighted");
+    window.setTimeout(() => row.classList.remove("is-highlighted"), 2200);
+  };
+
+  // Search inside the open chat: ↑ older / ↓ newer result, matches highlighted.
+  const chatSearch = { chatId: null, query: "", ids: [], index: -1, token: 0, timer: null };
+
+  const foldText = (value) =>
+    value
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase();
+
+  const clearChatSearchHighlights = () => {
+    messagesNode.querySelectorAll("mark.chat-search-mark").forEach((mark) => {
+      const parent = mark.parentNode;
+      mark.replaceWith(document.createTextNode(mark.textContent || ""));
+      parent?.normalize();
+    });
+    messagesNode.querySelectorAll(".is-search-current").forEach((row) => row.classList.remove("is-search-current"));
+  };
+
+  const highlightTextNode = (node, needle) => {
+    const text = node.nodeValue || "";
+    let folded = "";
+    const origin = []; // folded index -> original index
+    for (let index = 0; index < text.length; index += 1) {
+      const part = foldText(text[index]);
+      folded += part;
+      for (let k = 0; k < part.length; k += 1) {
+        origin.push(index);
+      }
+    }
+    const ranges = [];
+    let from = folded.indexOf(needle);
+    while (from >= 0 && needle) {
+      ranges.push([origin[from], origin[from + needle.length - 1] + 1]);
+      from = folded.indexOf(needle, from + needle.length);
+    }
+    if (!ranges.length) {
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    let cursor = 0;
+    ranges.forEach(([start, end]) => {
+      fragment.append(text.slice(cursor, start));
+      const mark = document.createElement("mark");
+      mark.className = "chat-search-mark";
+      mark.textContent = text.slice(start, end);
+      fragment.append(mark);
+      cursor = end;
+    });
+    fragment.append(text.slice(cursor));
+    node.replaceWith(fragment);
+  };
+
+  const applyChatSearchHighlights = () => {
+    clearChatSearchHighlights();
+    const needle = chatSearch.chatId === state.selectedChatId ? foldText(chatSearch.query.trim()) : "";
+    if (!needle) {
+      return;
+    }
+    messagesNode.querySelectorAll(".message-text").forEach((container) => {
+      const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      while (walker.nextNode()) {
+        nodes.push(walker.currentNode);
+      }
+      nodes.forEach((node) => highlightTextNode(node, needle));
+    });
+    const currentId = chatSearch.ids[chatSearch.index];
+    if (currentId !== undefined) {
+      const target = messagesNode.querySelector(`[data-message-id="${CSS.escape(String(currentId))}"]`);
+      target?.closest(".message-row")?.classList.add("is-search-current");
+    }
+  };
+
+  const syncChatSearchUi = () => {
+    const total = chatSearch.ids.length;
+    if (!chatSearch.query.trim()) {
+      chatSearchCount.textContent = "";
+    } else if (!total) {
+      chatSearchCount.textContent = "Nenhum resultado";
+    } else {
+      chatSearchCount.textContent = `${chatSearch.index + 1} de ${total.toLocaleString(UI_LOCALE)}`;
+    }
+    chatSearchOlder.disabled = !total || chatSearch.index >= total - 1;
+    chatSearchNewer.disabled = !total || chatSearch.index <= 0;
+  };
+
+  const goToSearchResult = async (index) => {
+    if (index < 0 || index >= chatSearch.ids.length) {
+      return;
+    }
+    chatSearch.index = index;
+    syncChatSearchUi();
+    await jumpToMessage(chatSearch.ids[index]);
+    applyChatSearchHighlights();
+  };
+
+  const runChatSearch = async () => {
+    const token = ++chatSearch.token;
+    const query = chatSearchInput.value;
+    chatSearch.query = query;
+    chatSearch.chatId = state.selectedChatId;
+    if (query.trim().length < 2) {
+      chatSearch.ids = [];
+      chatSearch.index = -1;
+      syncChatSearchUi();
+      applyChatSearchHighlights();
+      return;
+    }
+    const response = await apiFetch(
+      `/api/chats/${state.selectedChatId}/search?${new URLSearchParams({ q: query.trim() }).toString()}`
+    );
+    const payload = response.ok ? await response.json() : { message_ids: [] };
+    if (token !== chatSearch.token) {
+      return;
+    }
+    chatSearch.ids = payload.message_ids || [];
+    chatSearch.index = chatSearch.ids.length ? 0 : -1;
+    syncChatSearchUi();
+    if (chatSearch.ids.length) {
+      await goToSearchResult(0);
+    } else {
+      applyChatSearchHighlights();
+    }
+  };
+
+  const openChatSearch = () => {
+    if (!state.selectedChatId) {
+      return;
+    }
+    closeDatePopover();
+    chatSearch.chatId = state.selectedChatId;
+    chatSearchBar.classList.remove("hidden");
+    chatPanel?.classList.add("has-search-bar");
+    chatSearchInput.focus();
+    chatSearchInput.select();
+    syncChatSearchUi();
+  };
+
+  const closeChatSearch = () => {
+    window.clearTimeout(chatSearch.timer);
+    chatSearch.token += 1;
+    Object.assign(chatSearch, { chatId: null, query: "", ids: [], index: -1 });
+    chatSearchInput.value = "";
+    chatSearchBar.classList.add("hidden");
+    chatPanel?.classList.remove("has-search-bar");
+    clearChatSearchHighlights();
+  };
+
+  const isChatSearchOpen = () => !chatSearchBar.classList.contains("hidden");
+
+  // Go to date: first message on (or after) the chosen day, in the browser's timezone.
+  const toDateInputValue = (value) => {
+    const date = new Date(value);
+    const pad = (number) => String(number).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  };
+
+  const openDatePopover = async () => {
+    if (!state.selectedChatId) {
+      return;
+    }
+    chatDatePopover.classList.remove("hidden");
+    const response = await apiFetch(`/api/chats/${state.selectedChatId}/dates`);
+    if (response.ok) {
+      const payload = await response.json();
+      chatDateInput.min = payload.first_date ? toDateInputValue(payload.first_date) : "";
+      chatDateInput.max = payload.last_date ? toDateInputValue(payload.last_date) : "";
+      if (!chatDateInput.value || chatDateInput.value < chatDateInput.min || chatDateInput.value > chatDateInput.max) {
+        chatDateInput.value = chatDateInput.max;
+      }
+    }
+    chatDateInput.focus();
+  };
+
+  const closeDatePopover = () => chatDatePopover.classList.add("hidden");
+
+  const isDatePopoverOpen = () => !chatDatePopover.classList.contains("hidden");
+
+  const goToDate = async (dateValue) => {
+    const [year, month, day] = dateValue.split("-").map(Number);
+    if (!year || !month || !day) {
+      return;
+    }
+    const startOfDay = new Date(year, month - 1, day);
+    const response = await apiFetch(
+      `/api/chats/${state.selectedChatId}/locate?${new URLSearchParams({ at: startOfDay.toISOString() }).toString()}`
+    );
+    if (!response.ok) {
+      return;
+    }
+    const payload = await response.json();
+    closeDatePopover();
+    await jumpToMessage(payload.message_id);
+    const found = state.messages.find((message) => message.message_id === payload.message_id);
+    if (found && dayKey(found.message_date) !== dayKey(startOfDay)) {
+      const shown = new Date(found.message_date).toLocaleDateString(UI_LOCALE);
+      showNotice(
+        payload.on_or_after
+          ? `Nenhuma mensagem em ${startOfDay.toLocaleDateString(UI_LOCALE)}. Mostrando o próximo dia com mensagens (${shown}).`
+          : `Não há mensagens a partir de ${startOfDay.toLocaleDateString(UI_LOCALE)}. Mostrando a última mensagem (${shown}).`
+      );
+    }
+  };
+
+  // Media panel ("Mídia, links e docs").
+  const MEDIA_PAGE_SIZE = 60;
+  const mediaPanelState = { chatId: null, kind: "media", items: [], hasMore: false, loading: false, token: 0 };
+  const isWideLayout = () => window.matchMedia("(min-width: 1200px)").matches;
+
+  const formatMonth = (value) => {
+    const label = new Date(value).toLocaleDateString(UI_LOCALE, { month: "long", year: "numeric" });
+    return label.charAt(0).toUpperCase() + label.slice(1);
+  };
+
+  const fileExtension = (name) => {
+    const match = /\.([a-z0-9]{1,5})$/i.exec(name || "");
+    return match ? match[1].toUpperCase() : "ARQ";
+  };
+
+  const gotoButton = (item) =>
+    `<button type="button" class="media-goto" data-goto-message="${escapeHtml(String(item.message_id))}">Mostrar na conversa</button>`;
+
+  const renderMediaGrid = () => {
+    let lastMonth = "";
+    let html = "";
+    let tiles = "";
+    const flush = () => {
+      if (tiles) {
+        html += `<div class="media-grid">${tiles}</div>`;
+        tiles = "";
+      }
+    };
+    mediaPanelState.items.forEach((item, index) => {
+      const month = item.message_date ? formatMonth(item.message_date) : "";
+      if (month !== lastMonth) {
+        flush();
+        html += `<h3 class="media-month">${escapeHtml(month)}</h3>`;
+        lastMonth = month;
+      }
+      const media = item.media || {};
+      const preview = !media.available
+        ? `<span class="media-tile-missing">${escapeHtml(media.file_name || "Indisponível")}</span>`
+        : media.kind === "video"
+          ? `<video src="${escapeHtml(media.url)}" preload="metadata" muted playsinline></video><span class="media-tile-play" aria-hidden="true">▶</span>`
+          : `<img src="${escapeHtml(media.url)}" alt="${escapeHtml(media.file_name || "")}" loading="lazy">`;
+      tiles += `<button type="button" class="media-tile" data-media-index="${index}" ${media.available ? "" : "disabled"}>${preview}</button>`;
+    });
+    flush();
+    return html;
+  };
+
+  const renderMediaList = () =>
+    mediaPanelState.items
+      .map((item) => {
+        const date = item.message_date ? formatDate(item.message_date) : "";
+        if (mediaPanelState.kind === "links") {
+          return `
+            <div class="media-row">
+              <span class="media-row-icon is-link" aria-hidden="true">🔗</span>
+              <div class="media-row-main">
+                <a class="media-row-title" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.url)}</a>
+                <span class="media-row-meta">${escapeHtml(date)}</span>
+              </div>
+              ${gotoButton(item)}
+            </div>
+          `;
+        }
+        const media = item.media || {};
+        const title = media.available
+          ? `<a class="media-row-title" href="${escapeHtml(media.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(media.file_name)}</a>`
+          : `<span class="media-row-title">${escapeHtml(media.file_name || "Arquivo")} (indisponível)</span>`;
+        const cached = isPdfMedia(media) ? pdfPreviewResults.get(media.url) : null;
+        const icon = isPdfMedia(media)
+          ? `<span class="media-row-icon doc-thumb${cached ? " is-ready" : ""}" data-pdf-preview="${escapeHtml(media.url)}" aria-hidden="true">${
+              cached ? `<img src="${escapeHtml(cached.imageUrl)}" alt="">` : "PDF"
+            }</span>`
+          : `<span class="media-row-icon" aria-hidden="true">${escapeHtml(fileExtension(media.file_name))}</span>`;
+        return `
+          <div class="media-row">
+            ${icon}
+            <div class="media-row-main">
+              ${title}
+              <span class="media-row-meta">${escapeHtml(
+                [documentMeta(media, cached ? cached.pages : null), date].filter(Boolean).join(" · ")
+              )}</span>
+            </div>
+            ${gotoButton(item)}
+          </div>
+        `;
+      })
+      .join("");
+
+  const EMPTY_MEDIA_TEXT = { media: "Nenhuma foto ou vídeo", docs: "Nenhum documento", links: "Nenhum link" };
+
+  const renderMediaPanel = () => {
+    mediaPanelTabs.querySelectorAll(".media-panel-tab").forEach((tab) => {
+      const isActive = tab.dataset.mediaKind === mediaPanelState.kind;
+      tab.classList.toggle("is-active", isActive);
+      tab.setAttribute("aria-selected", String(isActive));
+    });
+    if (!mediaPanelState.items.length) {
+      mediaPanelBody.innerHTML = `<div class="empty-state">${
+        mediaPanelState.loading ? "Carregando…" : EMPTY_MEDIA_TEXT[mediaPanelState.kind]
+      }</div>`;
+      return;
+    }
+    mediaPanelBody.innerHTML = mediaPanelState.kind === "media" ? renderMediaGrid() : `<div class="media-list">${renderMediaList()}</div>`;
+    attachPdfPreviews(mediaPanelBody);
+  };
+
+  const loadMediaPage = async ({ reset }) => {
+    const chatId = mediaPanelState.chatId;
+    if (!chatId || (!reset && (!mediaPanelState.hasMore || mediaPanelState.loading))) {
+      return;
+    }
+    const token = ++mediaPanelState.token;
+    if (reset) {
+      mediaPanelState.items = [];
+      mediaPanelState.hasMore = false;
+    }
+    mediaPanelState.loading = true;
+    renderMediaPanel();
+    const params = new URLSearchParams({
+      kind: mediaPanelState.kind,
+      limit: String(MEDIA_PAGE_SIZE),
+      offset: String(mediaPanelState.items.length),
+    });
+    try {
+      const response = await apiFetch(`/api/chats/${chatId}/media?${params.toString()}`);
+      const payload = response.ok ? await response.json() : { items: [], has_more: false };
+      if (token !== mediaPanelState.token) {
+        return;
+      }
+      mediaPanelState.items = [...mediaPanelState.items, ...(payload.items || [])];
+      mediaPanelState.hasMore = Boolean(payload.has_more);
+    } finally {
+      if (token === mediaPanelState.token) {
+        mediaPanelState.loading = false;
+        renderMediaPanel();
+      }
+    }
+  };
+
+  const openMediaPanel = async (kind = "media") => {
+    if (!state.selectedChatId) {
+      return;
+    }
+    const isSameChat = mediaPanelState.chatId === state.selectedChatId;
+    const isSameKind = mediaPanelState.kind === kind;
+    mediaPanelState.chatId = state.selectedChatId;
+    mediaPanelState.kind = kind;
+    mediaPanel.classList.remove("hidden");
+    chatPanel?.classList.add("has-media-panel");
+    if (!isSameChat || !isSameKind || !mediaPanelState.items.length) {
+      await loadMediaPage({ reset: true });
+    } else {
+      renderMediaPanel();
+    }
+  };
+
+  const closeMediaPanel = () => {
+    mediaPanelState.chatId = null;
+    mediaPanelState.items = [];
+    mediaPanelState.token += 1;
+    mediaPanel.classList.add("hidden");
+    chatPanel?.classList.remove("has-media-panel");
+    mediaPanelBody.innerHTML = "";
+  };
+
+  const isMediaPanelOpen = () => !mediaPanel.classList.contains("hidden");
+
+  const goToMessageFromMedia = async (messageId) => {
+    closeImageViewer();
+    if (!isWideLayout()) {
+      closeMediaPanel();
+    }
+    await jumpToMessage(messageId);
   };
 
   const renderInfoModal = (info) => {
@@ -1083,11 +2032,133 @@
     await fetchMessages({ replaceCurrent: true, preservePosition: false });
   });
 
+  messagesNode.addEventListener("scroll", syncScrollBottomButton, { passive: true });
+  scrollBottomButton?.addEventListener("click", () => {
+    releaseAnchor();
+    messagesNode.scrollTo({ top: messagesNode.scrollHeight, behavior: "smooth" });
+  });
+
   messagesNode.addEventListener("scroll", async () => {
-    if (messagesNode.scrollTop > 80 || !state.nextBefore || state.loadingOlder) {
+    // While a jumped-to message is anchored, loading older pages would move it away.
+    if (messagesNode.scrollTop > 80 || !state.nextBefore || state.loadingOlder || messageAnchor.row || jumpLoading) {
       return;
     }
     await fetchMessages({ replaceCurrent: false, preservePosition: true });
+  });
+
+  const voiceNoteOf = (node) => (node instanceof Element ? node.closest(".voice-note") : null);
+
+  const updateVoiceNote = (note) => {
+    const audio = note.querySelector("audio");
+    const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+    const progress = duration ? Math.min(1, audio.currentTime / duration) : 0;
+    const playedBars = Math.round(progress * VOICE_BAR_COUNT);
+    note.querySelectorAll(".voice-bar").forEach((bar, index) => bar.classList.toggle("is-played", index < playedBars));
+    note.style.setProperty("--voice-progress", String(progress));
+    note.querySelector(".voice-wave").setAttribute("aria-valuenow", String(Math.round(progress * 100)));
+    const started = audio.currentTime > 0 || !audio.paused;
+    note.querySelector(".voice-time").textContent = formatAudioTime(started ? audio.currentTime : duration);
+    note.classList.toggle("is-playing", !audio.paused);
+    note.classList.toggle("is-started", started);
+    note.querySelector(".voice-play").setAttribute("aria-label", audio.paused ? "Reproduzir áudio" : "Pausar áudio");
+    const speedButton = note.querySelector(".voice-speed");
+    speedButton.classList.toggle("hidden", !started);
+    speedButton.textContent = `${String(audio.playbackRate).replace(".", ",")}×`;
+  };
+
+  ["loadedmetadata", "durationchange", "timeupdate", "play", "pause", "ended", "ratechange"].forEach((eventName) => {
+    messagesNode.addEventListener(
+      eventName,
+      (event) => {
+        const note = voiceNoteOf(event.target);
+        if (!note) {
+          return;
+        }
+        if (eventName === "play") {
+          messagesNode.querySelectorAll(".voice-note audio").forEach((audio) => audio !== event.target && audio.pause());
+        }
+        if (eventName === "ended") {
+          event.target.currentTime = 0;
+        }
+        updateVoiceNote(note);
+      },
+      true
+    );
+  });
+
+  const seekVoiceNote = (note, clientX) => {
+    const audio = note.querySelector("audio");
+    const wave = note.querySelector(".voice-wave");
+    const rect = wave.getBoundingClientRect();
+    if (!Number.isFinite(audio.duration) || !rect.width) {
+      return;
+    }
+    audio.currentTime = clamp((clientX - rect.left) / rect.width, 0, 1) * audio.duration;
+    updateVoiceNote(note);
+  };
+
+  messagesNode.addEventListener("pointerdown", (event) => {
+    const wave = event.target instanceof Element ? event.target.closest(".voice-wave") : null;
+    if (!wave) {
+      return;
+    }
+    const note = voiceNoteOf(wave);
+    wave.setPointerCapture(event.pointerId);
+    seekVoiceNote(note, event.clientX);
+    const onMove = (moveEvent) => seekVoiceNote(note, moveEvent.clientX);
+    const onUp = () => {
+      wave.removeEventListener("pointermove", onMove);
+      wave.removeEventListener("pointerup", onUp);
+      wave.removeEventListener("pointercancel", onUp);
+    };
+    wave.addEventListener("pointermove", onMove);
+    wave.addEventListener("pointerup", onUp);
+    wave.addEventListener("pointercancel", onUp);
+  });
+
+  messagesNode.addEventListener("keydown", (event) => {
+    const wave = event.target instanceof Element ? event.target.closest(".voice-wave") : null;
+    if (!wave || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) {
+      return;
+    }
+    event.preventDefault();
+    const audio = voiceNoteOf(wave).querySelector("audio");
+    if (Number.isFinite(audio.duration)) {
+      audio.currentTime = clamp(audio.currentTime + (event.key === "ArrowLeft" ? -5 : 5), 0, audio.duration);
+    }
+  });
+
+  messagesNode.addEventListener("click", (event) => {
+    const readMore = event.target instanceof Element ? event.target.closest("[data-read-more]") : null;
+    if (!readMore) {
+      return;
+    }
+    const messageId = Number(readMore.dataset.readMore);
+    state.expandedMessages.add(messageId);
+    const bubble = readMore.closest(".message");
+    bubble?.querySelector(".message-text.is-collapsed")?.classList.remove("is-collapsed");
+    if (bubble && !bubble.querySelector(".vcard-message, .message-placeholder")) {
+      bubble.classList.add("meta-inline");
+    }
+    readMore.remove();
+  });
+
+  messagesNode.addEventListener("click", (event) => {
+    const button = event.target instanceof Element ? event.target.closest(".voice-play, .voice-speed") : null;
+    if (!button) {
+      return;
+    }
+    const audio = voiceNoteOf(button).querySelector("audio");
+    if (button.classList.contains("voice-play")) {
+      if (audio.paused) {
+        audio.play().catch(() => {});
+      } else {
+        audio.pause();
+      }
+      return;
+    }
+    const nextSpeed = VOICE_SPEEDS[(VOICE_SPEEDS.indexOf(audio.playbackRate) + 1) % VOICE_SPEEDS.length] || 1;
+    audio.playbackRate = nextSpeed;
   });
 
   messagesNode.addEventListener("click", async (event) => {
@@ -1098,15 +2169,15 @@
       return;
     }
 
-    const target = event.target.closest(".media-image-trigger");
+    const target = event.target.closest(".media-visual");
     if (!target) {
       return;
     }
-    const imageUrl = target.dataset.imageUrl || "";
-    if (!imageUrl) {
-      return;
+    const items = chatVisualItems();
+    const index = items.findIndex((item) => String(item.message_id) === target.dataset.viewerId);
+    if (index >= 0) {
+      openMediaViewer(items, index);
     }
-    openImageViewer(imageUrl, target.dataset.imageName || "");
   });
 
   chatListNode.addEventListener("scroll", async () => {
@@ -1135,6 +2206,68 @@
   });
   infoCloseButton.addEventListener("click", closeInfoModal);
   imageViewerCloseButton.addEventListener("click", closeImageViewer);
+  imageViewerPrev.addEventListener("click", () => stepViewer(-1));
+  imageViewerNext.addEventListener("click", () => stepViewer(1));
+  imageViewerGoto.addEventListener("click", () => {
+    const item = viewerState.items[viewerState.index];
+    if (item && item.message_id) {
+      goToMessageFromMedia(item.message_id);
+    }
+  });
+  chatMediaButton?.addEventListener("click", () => (isMediaPanelOpen() ? closeMediaPanel() : openMediaPanel("media")));
+  mediaPanelClose.addEventListener("click", closeMediaPanel);
+  chatSearchButton?.addEventListener("click", () => (isChatSearchOpen() ? closeChatSearch() : openChatSearch()));
+  chatSearchClose.addEventListener("click", closeChatSearch);
+  chatSearchInput.addEventListener("input", () => {
+    window.clearTimeout(chatSearch.timer);
+    chatSearch.timer = window.setTimeout(runChatSearch, 300);
+  });
+  chatSearchInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      goToSearchResult(chatSearch.index + (event.shiftKey ? -1 : 1));
+    }
+  });
+  chatSearchOlder.addEventListener("click", () => goToSearchResult(chatSearch.index + 1));
+  chatSearchNewer.addEventListener("click", () => goToSearchResult(chatSearch.index - 1));
+  chatDateButton?.addEventListener("click", () => (isDatePopoverOpen() ? closeDatePopover() : openDatePopover()));
+  chatDateCancel.addEventListener("click", closeDatePopover);
+  chatDatePopover.addEventListener("submit", (event) => {
+    event.preventDefault();
+    goToDate(chatDateInput.value);
+  });
+  infoMediaLink?.addEventListener("click", () => {
+    closeInfoModal();
+    openMediaPanel("media");
+  });
+  mediaPanelTabs.addEventListener("click", (event) => {
+    const tab = event.target instanceof Element ? event.target.closest(".media-panel-tab") : null;
+    if (tab && tab.dataset.mediaKind && tab.dataset.mediaKind !== mediaPanelState.kind) {
+      openMediaPanel(tab.dataset.mediaKind);
+    }
+  });
+  mediaPanelBody.addEventListener("click", (event) => {
+    if (!(event.target instanceof Element)) {
+      return;
+    }
+    const goto = event.target.closest("[data-goto-message]");
+    if (goto) {
+      goToMessageFromMedia(Number(goto.dataset.gotoMessage));
+      return;
+    }
+    const tile = event.target.closest(".media-tile");
+    if (tile && !tile.disabled) {
+      const visualItems = mediaPanelState.items.filter((item) => item.media && item.media.available);
+      const clicked = mediaPanelState.items[Number(tile.dataset.mediaIndex)];
+      openMediaViewer(visualItems, Math.max(0, visualItems.indexOf(clicked)), { fromPanel: true });
+    }
+  });
+  mediaPanelBody.addEventListener("scroll", () => {
+    const distanceFromBottom = mediaPanelBody.scrollHeight - mediaPanelBody.scrollTop - mediaPanelBody.clientHeight;
+    if (distanceFromBottom <= 200) {
+      loadMediaPage({ reset: false });
+    }
+  });
   infoModal.addEventListener("click", (event) => {
     const target = event.target;
     if (target instanceof HTMLElement && target.dataset.closeModal === "true") {
@@ -1149,8 +2282,21 @@
   });
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
-      closeInfoModal();
-      closeImageViewer();
+      if (isImageViewerOpen()) {
+        closeImageViewer();
+      } else if (!infoModal.classList.contains("hidden")) {
+        closeInfoModal();
+      } else if (isDatePopoverOpen()) {
+        closeDatePopover();
+      } else if (isChatSearchOpen()) {
+        closeChatSearch();
+      } else if (isMediaPanelOpen()) {
+        closeMediaPanel();
+      }
+      return;
+    }
+    if (isImageViewerOpen() && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      stepViewer(event.key === "ArrowLeft" ? -1 : 1);
     }
   });
 
@@ -1182,22 +2328,29 @@
       statusNode.classList.toggle("is-error", isError);
     };
 
+    // The owner is detected on import; the last name identified as "me" is sent as a hint only,
+    // so a different chat never fails because of a stale name.
+    const storedMe = () => {
+      try {
+        return window.localStorage.getItem(ME_STORAGE_KEY) || "";
+      } catch (_error) {
+        return "";
+      }
+    };
+
     importButton.addEventListener("click", () => {
       setStatus("");
-      try {
-        meInput.value = meInput.value || window.localStorage.getItem(ME_STORAGE_KEY) || "";
-      } catch (_error) {
-        // localStorage can be unavailable; the field simply starts empty.
-      }
       importDialog.showModal();
     });
     cancelButton.addEventListener("click", () => importDialog.close());
 
     const finishImport = async (payload) => {
-      try {
-        window.localStorage.setItem(ME_STORAGE_KEY, meInput.value.trim());
-      } catch (_error) {
-        // Ignore storage failures.
+      if (payload.me_name) {
+        try {
+          window.localStorage.setItem(ME_STORAGE_KEY, payload.me_name);
+        } catch (_error) {
+          // Ignore storage failures.
+        }
       }
       setStatus(`${payload.message_count} mensagens importadas de “${payload.chat_name}”.`);
       document.querySelector(".error-banner")?.remove();
@@ -1209,6 +2362,14 @@
       state.selectedChatId = payload.chat_id;
       await fetchChats({ reset: true });
       await fetchMessages({ replaceCurrent: true, preservePosition: false });
+      if (payload.me_detected) {
+        showNotice(`Suas mensagens: ${payload.me_name} (identificado automaticamente).`);
+      } else if (!payload.me_name) {
+        showNotice(
+          "Não deu para identificar quem é você nesta conversa. Importe de novo informando seu nome para mostrar suas mensagens à direita.",
+          8000
+        );
+      }
     };
 
     document.addEventListener("click", (event) => {
@@ -1236,6 +2397,9 @@
         if (staticApi) {
           setStatus("Lendo o arquivo…");
           formData.set("me", meInput.value.trim());
+          if (storedMe()) {
+            formData.set("known_me", storedMe());
+          }
           const response = await apiFetch("/api/import", { method: "POST", body: formData });
           if (!response.ok) {
             throw await failure(response);
@@ -1268,6 +2432,9 @@
         const completeData = new FormData();
         completeData.set("filename", file.name);
         completeData.set("me", meInput.value.trim());
+        if (storedMe()) {
+          completeData.set("known_me", storedMe());
+        }
         completeData.set("timezone", Intl.DateTimeFormat().resolvedOptions().timeZone || "");
         const response = await fetch(`/api/import/uploads/${uploadId}/complete`, {
           method: "POST",

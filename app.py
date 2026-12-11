@@ -6,6 +6,7 @@ import sqlite3
 import tempfile
 import time
 import uuid
+from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, cast
@@ -18,6 +19,7 @@ from config import AppConfig
 from db import close_db, get_db
 from media import (
     build_media_attachment,
+    classify_media,
     decode_media_token,
     encode_media_token,
     find_profile_media_for_jid,
@@ -26,11 +28,16 @@ from media import (
 from models import ChatSummary, MessageItem, MessageSearchResult
 from repository import (
     VALID_TABS,
+    chat_date_bounds,
     find_direct_chat_id,
     get_chat_by_id,
     get_chat_info,
     get_messages,
+    list_chat_link_rows,
+    list_chat_media_rows,
     list_chats,
+    locate_message_at,
+    search_chat_message_ids,
     search_messages,
 )
 from utils import APPLE_EPOCH_OFFSET
@@ -1313,6 +1320,7 @@ def _run_import(source: Any, source_name: str | None) -> tuple[Any, int] | Any:
             me=request.form.get("me"),
             timezone_name=request.form.get("timezone"),
             source_name=source_name,
+            known_names=[name.strip() for name in request.form.getlist("known_me") if name.strip()],
         )
     except ChatImportError as error:
         return jsonify({"error": str(error)}), 400
@@ -1484,6 +1492,108 @@ def api_chat_info(chat_id: int) -> tuple[Any, int] | Any:
     if info is None:
         return jsonify({"error": "Conversa não encontrada."}), 404
     return jsonify(_serialize_chat_info_payload(info))
+
+
+MEDIA_PANEL_KINDS = ("media", "docs", "links")
+
+
+def _media_panel_kind(raw_path: str) -> str:
+    """Return the media panel tab for a file: photos/videos under "media", everything else under "docs"."""
+    _, kind = classify_media(Path(raw_path))
+    return "media" if kind in {"image", "video"} else "docs"
+
+
+@viewer.get("/api/chats/<int:chat_id>/media")
+def api_chat_media(chat_id: int) -> tuple[Any, int] | Any:
+    """List a chat's photos/videos, documents or links (newest first) for the media panel."""
+    kind = request.args.get("kind") or "media"
+    if kind not in MEDIA_PANEL_KINDS:
+        return jsonify({"error": "Tipo inválido. Valores permitidos: media, docs, links."}), 400
+    app_config = _get_app_config()
+    app_config.validate()
+    connection = get_db()
+    if get_chat_by_id(connection, chat_id) is None:
+        return jsonify({"error": "Conversa não encontrada."}), 404
+
+    limit = max(1, min(_parse_int(request.args.get("limit"), 60), 200))
+    offset = max(0, _parse_int(request.args.get("offset"), 0))
+    items: list[dict[str, Any]] = []
+    if kind == "links":
+        for row in list_chat_link_rows(connection, chat_id):
+            for url in _extract_urls(row["text"]):
+                items.append({**_media_panel_base(row), "url": url, "media": None})
+    else:
+        for row in list_chat_media_rows(connection, chat_id):
+            if _media_panel_kind(row["media_path"]) == kind:
+                items.append({**_media_panel_base(row), "url": None, "media_path": row["media_path"]})
+
+    page = items[offset : offset + limit]
+    for item in page:
+        raw_path = item.pop("media_path", None)
+        if raw_path:
+            media_url = url_for("viewer.media_file", encoded_media_path=encode_media_token(raw_path))
+            item["media"] = build_media_attachment(raw_path, media_url, app_config.backup_dir).to_dict()
+    return jsonify({"chat_id": chat_id, "kind": kind, "items": page, "has_more": offset + limit < len(items)})
+
+
+def _media_panel_base(row: dict[str, Any]) -> dict[str, Any]:
+    """Common fields of a media panel item."""
+    return {
+        "message_id": row["message_id"],
+        "message_date": row["message_date"].isoformat() if row["message_date"] else None,
+        "is_from_me": row["is_from_me"],
+        "text": row["text"],
+    }
+
+
+@viewer.get("/api/chats/<int:chat_id>/search")
+def api_chat_search(chat_id: int) -> tuple[Any, int] | Any:
+    """Search inside one chat: ids of matching messages, newest first."""
+    app_config = _get_app_config()
+    app_config.validate()
+    connection = get_db()
+    if get_chat_by_id(connection, chat_id) is None:
+        return jsonify({"error": "Conversa não encontrada."}), 404
+    query = (request.args.get("q") or "").strip()
+    return jsonify({"chat_id": chat_id, "q": query, "message_ids": search_chat_message_ids(connection, chat_id, query)})
+
+
+@viewer.get("/api/chats/<int:chat_id>/dates")
+def api_chat_dates(chat_id: int) -> tuple[Any, int] | Any:
+    """First and last message dates of a chat (bounds for "go to date")."""
+    app_config = _get_app_config()
+    app_config.validate()
+    connection = get_db()
+    if get_chat_by_id(connection, chat_id) is None:
+        return jsonify({"error": "Conversa não encontrada."}), 404
+    first, last = chat_date_bounds(connection, chat_id)
+    return jsonify(
+        {
+            "chat_id": chat_id,
+            "first_date": first.isoformat() if first else None,
+            "last_date": last.isoformat() if last else None,
+        }
+    )
+
+
+@viewer.get("/api/chats/<int:chat_id>/locate")
+def api_chat_locate(chat_id: int) -> tuple[Any, int] | Any:
+    """Find the first message at or after `at` (ISO date-time), for "go to date"."""
+    app_config = _get_app_config()
+    app_config.validate()
+    connection = get_db()
+    if get_chat_by_id(connection, chat_id) is None:
+        return jsonify({"error": "Conversa não encontrada."}), 404
+    try:
+        moment = datetime.fromisoformat((request.args.get("at") or "").replace("Z", "+00:00"))
+    except ValueError:
+        return jsonify({"error": "Data inválida. Use o formato ISO, ex.: 2024-03-05T00:00:00-03:00."}), 400
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    message_id, on_or_after = locate_message_at(connection, chat_id, moment.timestamp() - APPLE_EPOCH_OFFSET)
+    if message_id is None:
+        return jsonify({"error": "Esta conversa não tem mensagens."}), 404
+    return jsonify({"chat_id": chat_id, "message_id": message_id, "on_or_after": on_or_after})
 
 
 @viewer.get("/api/direct-chat")

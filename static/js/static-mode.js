@@ -152,8 +152,14 @@
   const ANDROID_LINE_PATTERN = new RegExp(String.raw`^${DATE},?\s+${TIME}\s+[-–]\s+(?<body>.*)$`, "iu");
   const IOS_LINE_PATTERN = new RegExp(String.raw`^\[${DATE},?\s+${TIME}\]\s+(?<body>.*)$`, "iu");
   const SENDER_PATTERN = /^(?<sender>[^:]{1,120}?):\s?(?<text>[\s\S]*)$/u;
-  const ANDROID_ATTACHMENT_PATTERN = /^(?<name>[^\n/\\]+?\.[A-Za-z0-9]{1,6})\s+\(arquivo anexado\)$/iu;
-  const IOS_ATTACHMENT_PATTERN = /^<anexado:\s*(?<name>[^>\n/\\]+)>$/iu;
+  const PAGE_COUNT = String.raw`(?:\s*•\s*\d+\s+p[áa]ginas?)?`;
+  const ANDROID_ATTACHMENT_PATTERN = new RegExp(
+    String.raw`^(?<name>[^\n/\\]+?\.[A-Za-z0-9]{1,6})${PAGE_COUNT}\s+\(arquivo anexado\)$`,
+    "iu"
+  );
+  // iOS documents put the title and page count before the tag: "a.pdf • 1 página <anexado: 0001-a.pdf>".
+  const IOS_ATTACHMENT_PATTERN = /^(?<before>.*?)\s*<anexado:\s*(?<name>[^>\n/\\]+)>$/iu;
+  const DOCUMENT_LABEL_PATTERN = new RegExp(String.raw`^[^\n]*\.[A-Za-z0-9]{1,6}${PAGE_COUNT}$`, "iu");
   const EDITED_SUFFIX_PATTERN = /\s*<(?:esta )?mensagem (?:foi )?editada>\s*$/iu;
   const LINE_BREAK_PATTERN = /\r\n|[\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]/;
 
@@ -166,6 +172,9 @@
     "essa mensagem foi apagada",
     "essa mensagem foi apagada.",
   ]);
+
+  // Shown in the owner's own export when they deleted one of their messages.
+  const OWN_DELETED_TEXTS = new Set(["você apagou esta mensagem", "você apagou esta mensagem."]);
 
   const GROUP_SYSTEM_HINTS = [
     "criou o grupo",
@@ -292,7 +301,11 @@
     for (const pattern of [IOS_ATTACHMENT_PATTERN, ANDROID_ATTACHMENT_PATTERN]) {
       const match = pattern.exec(stripped);
       if (match) {
-        return [match.groups.name.trim(), rest.trim()];
+        let before = (match.groups.before || "").trim();
+        if (DOCUMENT_LABEL_PATTERN.test(before)) {
+          before = ""; // Document title/page count repeated by the export, not a caption.
+        }
+        return [match.groups.name.trim(), [before, rest.trim()].filter(Boolean).join("\n")];
       }
     }
     return [null, text];
@@ -418,6 +431,39 @@
     return parsed.messages.some((message) => message.sender === null && containsHint(message.text, GROUP_HINT_PATTERNS));
   };
 
+  // Guess which participant exported the chat (port of chat_import.detect_owner).
+  const detectOwner = (parsed, knownNames = [], otherChatSenders = []) => {
+    const { senders, messages, title } = parsed;
+    for (const message of messages) {
+      if (message.sender && OWN_DELETED_TEXTS.has(message.text.trim().toLowerCase())) {
+        return message.sender;
+      }
+    }
+    const looksDirect = !messages.some((message) => message.sender === null && containsHint(message.text, GROUP_HINT_PATTERNS));
+    if (looksDirect && senders.includes(title)) {
+      const others = senders.filter((sender) => sender !== title);
+      if (others.length === 1) {
+        return others[0];
+      }
+    }
+    if (looksDirect && senders.length === 1 && senders[0] !== title && title) {
+      return senders[0];
+    }
+    const knownSet = new Set(knownNames);
+    const known = senders.filter((sender) => knownSet.has(sender));
+    if (known.length === 1) {
+      return known[0];
+    }
+    const otherSets = [...otherChatSenders].map((names) => new Set(names));
+    const scores = senders
+      .map((sender) => [otherSets.filter((names) => names.has(sender)).length, sender])
+      .sort((a, b) => b[0] - a[0] || (a[1] < b[1] ? 1 : -1));
+    if (scores.length && scores[0][0] >= 2 && (scores.length === 1 || scores[0][0] > scores[1][0])) {
+      return scores[0][1];
+    }
+    return null;
+  };
+
   const messageType = (message, hasMedia) => {
     if (message.sender === null) {
       return MESSAGE_TYPE_SYSTEM;
@@ -528,8 +574,8 @@
       }
     };
 
-    const importZip = async (file, { me = "", sourceName = "" } = {}) => {
-      const meName = me.trim() || null;
+    const importZip = async (file, { me = "", sourceName = "", knownNames = [] } = {}) => {
+      let meName = me.trim() || null;
       const entries = await readZipEntries(file);
       const transcript = findChatTranscript(entries);
       let titleSource = baseName(transcript.name);
@@ -547,6 +593,13 @@
       if (meName && !parsed.senders.includes(meName)) {
         const participants = parsed.senders.join(", ") || "nenhum";
         throw new ChatImportError(`'${meName}' não aparece nesta conversa. Participantes encontrados: ${participants}.`);
+      }
+      let meDetected = false;
+      if (meName === null) {
+        const others = [...chats.values()].filter((chat) => chat.chat_name !== parsed.title);
+        const known = [...knownNames, ...others.map((chat) => chat.me_name).filter(Boolean)];
+        meName = detectOwner(parsed, known, others.map((chat) => chat.senders));
+        meDetected = meName !== null;
       }
 
       const isGroup = isGroupChat(parsed, meName);
@@ -616,6 +669,8 @@
           ? parsed.senders.filter((sender) => sender !== meName).map((sender) => ({ name: sender, jid: participantJid(sender) }))
           : [],
         messages,
+        me_name: meName,
+        senders: parsed.senders,
         zip: file,
         mediaUrls: new Map(),
         objectUrls: [],
@@ -628,6 +683,8 @@
         message_count: parsed.messages.length,
         media_count: usedEntries.size,
         replaced_existing: previousId !== null,
+        me_name: meName,
+        me_detected: meDetected,
       };
     };
 
@@ -681,7 +738,7 @@
         available = false;
       }
     }
-    return { available, file_name: fileName, kind, mime_type: mimeType, raw_path: entry.name, url };
+    return { available, file_name: fileName, file_size: entry.size, kind, mime_type: mimeType, raw_path: entry.name, url };
   };
 
   const serializeMessage = async (chat, message) => ({
@@ -798,6 +855,84 @@
       });
     };
 
+    const URL_PATTERN = /https?:\/\/[^\s"'<>]+/giu;
+
+    const listMedia = async (chat, params) => {
+      const kind = params.get("kind") || "media";
+      if (!["media", "docs", "links"].includes(kind)) {
+        return jsonResponse({ error: "Tipo inválido. Valores permitidos: media, docs, links." }, 400);
+      }
+      const limit = Math.min(200, Math.max(1, intParam(params, "limit", 60)));
+      const offset = Math.max(0, intParam(params, "offset", 0));
+      const base = (message) => ({
+        message_id: message.message_id,
+        message_date: message.date.toISOString(),
+        is_from_me: message.is_from_me,
+        text: message.text,
+      });
+      const newestFirst = [...chat.messages].reverse();
+      const items = [];
+      if (kind === "links") {
+        for (const message of newestFirst) {
+          for (const match of (message.text || "").matchAll(URL_PATTERN)) {
+            items.push({ ...base(message), url: match[0], media: null });
+          }
+        }
+      } else {
+        for (const message of newestFirst) {
+          if (!message.media_entry) {
+            continue;
+          }
+          const mimeType = MIME_TYPES[extensionOf(message.attachment || message.media_entry.name)] || "";
+          const isVisual = mimeType.startsWith("image/") || mimeType.startsWith("video/");
+          if ((kind === "media") === isVisual) {
+            items.push({ message, item: { ...base(message), url: null } });
+          }
+        }
+      }
+      const page = items.slice(offset, offset + limit);
+      const serialized =
+        kind === "links"
+          ? page
+          : await Promise.all(page.map(async ({ message, item }) => ({ ...item, media: await mediaPayload(chat, message) })));
+      return jsonResponse({ chat_id: chat.chat_id, kind, items: serialized, has_more: offset + limit < items.length });
+    };
+
+    const searchChat = (chat, params) => {
+      const query = (params.get("q") || "").trim();
+      const needle = normalizeSearch(query);
+      const ids = [];
+      if (needle) {
+        for (let index = chat.messages.length - 1; index >= 0 && ids.length < 1000; index -= 1) {
+          const message = chat.messages[index];
+          if (message.message_type !== MESSAGE_TYPE_SYSTEM && message.text && normalizeSearch(message.text).includes(needle)) {
+            ids.push(message.message_id);
+          }
+        }
+      }
+      return jsonResponse({ chat_id: chat.chat_id, q: query, message_ids: ids });
+    };
+
+    const chatDates = (chat) =>
+      jsonResponse({
+        chat_id: chat.chat_id,
+        first_date: chat.messages.length ? chat.messages[0].date.toISOString() : null,
+        last_date: chat.messages.length ? chat.messages[chat.messages.length - 1].date.toISOString() : null,
+      });
+
+    const locateMessage = (chat, params) => {
+      const moment = new Date(params.get("at") || "");
+      if (Number.isNaN(moment.getTime())) {
+        return jsonResponse({ error: "Data inválida. Use o formato ISO, ex.: 2024-03-05T00:00:00-03:00." }, 400);
+      }
+      if (!chat.messages.length) {
+        return jsonResponse({ error: "Esta conversa não tem mensagens." }, 404);
+      }
+      const found = chat.messages.find((message) => message.date >= moment);
+      const message = found || chat.messages[chat.messages.length - 1];
+      return jsonResponse({ chat_id: chat.chat_id, message_id: message.message_id, on_or_after: Boolean(found) });
+    };
+
     const directChat = (params) => {
       const jid = (params.get("jid") || "").trim();
       if (!jid) {
@@ -816,7 +951,11 @@
         return jsonResponse({ error: "Escolha um arquivo .zip exportado do WhatsApp." }, 400);
       }
       try {
-        const result = await library.importZip(file, { me: String(body.get("me") || ""), sourceName: file.name || "" });
+        const result = await library.importZip(file, {
+          me: String(body.get("me") || ""),
+          sourceName: file.name || "",
+          knownNames: body.getAll("known_me").map(String).filter(Boolean),
+        });
         return jsonResponse(result);
       } catch (error) {
         if (error instanceof ChatImportError) {
@@ -841,13 +980,21 @@
       if (method === "GET" && path === "/api/direct-chat") {
         return directChat(params);
       }
-      const chatMatch = /^\/api\/chats\/(\d+)\/(messages|info)$/.exec(path);
+      const chatMatch = /^\/api\/chats\/(\d+)\/(messages|info|media|search|dates|locate)$/.exec(path);
       if (method === "GET" && chatMatch) {
         const chat = library.chats.get(Number(chatMatch[1]));
         if (!chat) {
           return jsonResponse({ error: "Conversa não encontrada." }, 404);
         }
-        return chatMatch[2] === "messages" ? listMessages(chat, params) : chatInfo(chat);
+        const handlers = {
+          messages: () => listMessages(chat, params),
+          info: () => chatInfo(chat),
+          media: () => listMedia(chat, params),
+          search: () => searchChat(chat, params),
+          dates: () => chatDates(chat),
+          locate: () => locateMessage(chat, params),
+        };
+        return handlers[chatMatch[2]]();
       }
       return jsonResponse({ error: "Não disponível na versão do navegador." }, 404);
     };
@@ -861,6 +1008,7 @@
     chatTitleFromFilename,
     participantJid,
     parseVCard,
+    detectOwner,
     createLibrary,
     createApi,
   };

@@ -14,8 +14,9 @@ class MediaAttachment:
     kind: str
     file_name: str
     available: bool
+    file_size: int | None = None
 
-    def to_dict(self) -> dict[str, str | bool]:
+    def to_dict(self) -> dict[str, str | bool | int | None]:
         """Convert media attachment data into JSON-ready dict form."""
         return {
             "raw_path": self.raw_path,
@@ -24,6 +25,7 @@ class MediaAttachment:
             "kind": self.kind,
             "file_name": self.file_name,
             "available": self.available,
+            "file_size": self.file_size,
         }
 
 

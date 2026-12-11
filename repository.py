@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import sqlite3
+import unicodedata
 from dataclasses import replace
+from datetime import datetime
 from typing import Any
 
 from models import ChatSummary, MessageItem, MessageSearchResult
@@ -1287,3 +1289,130 @@ def get_chat_info(connection: sqlite3.Connection, chat_id: int) -> dict[str, Any
         "members": members,
     }
     return info
+
+
+CHAT_MEDIA_QUERY = """
+    SELECT
+        m.Z_PK AS message_id,
+        m.ZMESSAGEDATE AS message_date,
+        m.ZISFROMME AS is_from_me,
+        COALESCE(m.ZTEXT, '') AS text,
+        mi.ZMEDIALOCALPATH AS media_path
+    FROM ZWAMESSAGE m
+    JOIN ZWAMEDIAITEM mi ON mi.Z_PK = m.ZMEDIAITEM
+    WHERE m.ZCHATSESSION = ?
+      AND COALESCE(mi.ZMEDIALOCALPATH, '') <> ''
+      AND COALESCE(m.ZMESSAGETYPE, 0) NOT IN (4, 6)
+    ORDER BY m.ZMESSAGEDATE DESC, m.Z_PK DESC
+"""
+
+CHAT_LINK_QUERY = """
+    SELECT
+        m.Z_PK AS message_id,
+        m.ZMESSAGEDATE AS message_date,
+        m.ZISFROMME AS is_from_me,
+        m.ZTEXT AS text
+    FROM ZWAMESSAGE m
+    WHERE m.ZCHATSESSION = ?
+      AND (m.ZTEXT LIKE '%http://%' OR m.ZTEXT LIKE '%https://%')
+    ORDER BY m.ZMESSAGEDATE DESC, m.Z_PK DESC
+"""
+
+
+def list_chat_media_rows(connection: sqlite3.Connection, chat_id: int) -> list[dict[str, Any]]:
+    """Return every message with an attached file in a chat, newest first."""
+    return [
+        {
+            "message_id": int(row["message_id"]),
+            "message_date": coredata_to_datetime(row["message_date"]),
+            "is_from_me": bool(row["is_from_me"] or 0),
+            "text": str(row["text"] or ""),
+            "media_path": str(row["media_path"]),
+        }
+        for row in connection.execute(CHAT_MEDIA_QUERY, [chat_id]).fetchall()
+    ]
+
+
+def list_chat_link_rows(connection: sqlite3.Connection, chat_id: int) -> list[dict[str, Any]]:
+    """Return messages whose text contains a URL, newest first."""
+    return [
+        {
+            "message_id": int(row["message_id"]),
+            "message_date": coredata_to_datetime(row["message_date"]),
+            "is_from_me": bool(row["is_from_me"] or 0),
+            "text": str(row["text"] or ""),
+        }
+        for row in connection.execute(CHAT_LINK_QUERY, [chat_id]).fetchall()
+    ]
+
+
+# Same visibility rules as MESSAGE_QUERY, so located messages are always rendered.
+VISIBLE_MESSAGE_CONDITIONS = """
+      COALESCE(m.ZMESSAGETYPE, 0) <> 6
+      AND (
+          COALESCE(m.ZTEXT, '') <> ''
+          OR COALESCE(mi.ZMEDIALOCALPATH, '') <> ''
+          OR COALESCE(mi.ZVCARDSTRING, '') <> ''
+          OR COALESCE(mi.ZVCARDNAME, '') <> ''
+          OR COALESCE(m.ZMESSAGETYPE, 0) IN (14, 46, 59)
+      )
+"""
+
+CHAT_TEXT_QUERY = """
+    SELECT m.Z_PK AS message_id, m.ZTEXT AS text
+    FROM ZWAMESSAGE m
+    WHERE m.ZCHATSESSION = ?
+      AND COALESCE(m.ZTEXT, '') <> ''
+      AND COALESCE(m.ZMESSAGETYPE, 0) NOT IN (6, 10)
+    ORDER BY m.ZMESSAGEDATE DESC, m.Z_PK DESC
+"""
+
+_VISIBLE_CHAT_MESSAGES = (
+    "FROM ZWAMESSAGE m LEFT JOIN ZWAMEDIAITEM mi ON mi.Z_PK = m.ZMEDIAITEM "
+    "WHERE m.ZCHATSESSION = ? AND " + VISIBLE_MESSAGE_CONDITIONS
+)
+CHAT_DATE_BOUNDS_QUERY = "SELECT MIN(m.ZMESSAGEDATE), MAX(m.ZMESSAGEDATE) " + _VISIBLE_CHAT_MESSAGES
+LOCATE_AFTER_QUERY = (
+    "SELECT m.Z_PK "
+    + _VISIBLE_CHAT_MESSAGES
+    + " AND m.ZMESSAGEDATE >= ? ORDER BY m.ZMESSAGEDATE ASC, m.Z_PK ASC LIMIT 1"
+)
+LOCATE_LAST_QUERY = "SELECT m.Z_PK " + _VISIBLE_CHAT_MESSAGES + " ORDER BY m.ZMESSAGEDATE DESC, m.Z_PK DESC LIMIT 1"
+
+
+def _fold(value: str) -> str:
+    """Lower-case and strip accents for accent-insensitive matching."""
+    decomposed = unicodedata.normalize("NFD", value)
+    return "".join(char for char in decomposed if not unicodedata.combining(char)).casefold()
+
+
+def search_chat_message_ids(connection: sqlite3.Connection, chat_id: int, query: str, limit: int = 1000) -> list[int]:
+    """Return ids of a chat's messages whose text contains `query` (accent/case-insensitive), newest first."""
+    needle = _fold(query.strip())
+    if not needle:
+        return []
+    matches: list[int] = []
+    for row in connection.execute(CHAT_TEXT_QUERY, [chat_id]):
+        if needle in _fold(str(row["text"])):
+            matches.append(int(row["message_id"]))
+            if len(matches) >= limit:
+                break
+    return matches
+
+
+def chat_date_bounds(connection: sqlite3.Connection, chat_id: int) -> tuple[datetime | None, datetime | None]:
+    """Return the dates of the first and last visible messages of a chat."""
+    row = connection.execute(CHAT_DATE_BOUNDS_QUERY, [chat_id]).fetchone()
+    return coredata_to_datetime(row[0]), coredata_to_datetime(row[1])
+
+
+def locate_message_at(connection: sqlite3.Connection, chat_id: int, coredata_date: float) -> tuple[int | None, bool]:
+    """Return the first visible message at or after a date, else the last one before it.
+
+    The boolean tells whether the message is at/after the requested date.
+    """
+    row = connection.execute(LOCATE_AFTER_QUERY, [chat_id, coredata_date]).fetchone()
+    if row is not None:
+        return int(row[0]), True
+    row = connection.execute(LOCATE_LAST_QUERY, [chat_id]).fetchone()
+    return (int(row[0]), False) if row is not None else (None, False)

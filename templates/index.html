@@ -38,8 +38,48 @@
           <span class="chat-contact-title" id="chat-title">Selecione uma conversa</span>
         </span>
       </button>
+      <div class="chat-header-actions">
+        <button type="button" class="theme-toggle hidden" id="chat-search-button" aria-label="Pesquisar nesta conversa" title="Pesquisar nesta conversa">
+          <span class="header-icon icon-search" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="theme-toggle hidden" id="chat-date-button" aria-label="Ir para uma data" title="Ir para uma data">
+          <span class="header-icon icon-calendar" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="theme-toggle chat-media-button hidden" id="chat-media-button" aria-label="Mídia, links e docs" title="Mídia, links e docs">
+          <span class="chat-media-icon" aria-hidden="true"></span>
+        </button>
+      </div>
     </header>
+    <div class="chat-search-bar hidden" id="chat-search-bar" role="search">
+      <input type="search" id="chat-search-input" placeholder="Pesquisar nesta conversa" autocomplete="off" aria-label="Pesquisar nesta conversa">
+      <span class="chat-search-count" id="chat-search-count" aria-live="polite"></span>
+      <button type="button" class="chat-search-nav is-up" id="chat-search-older" aria-label="Resultado mais antigo" title="Mais antigo (Enter)"></button>
+      <button type="button" class="chat-search-nav is-down" id="chat-search-newer" aria-label="Resultado mais recente" title="Mais recente (Shift+Enter)"></button>
+      <button type="button" class="chat-search-close" id="chat-search-close" aria-label="Fechar pesquisa">×</button>
+    </div>
+    <form class="chat-date-popover hidden" id="chat-date-popover">
+      <label for="chat-date-input">Ir para a data</label>
+      <input type="date" id="chat-date-input" required>
+      <div class="chat-date-actions">
+        <button type="button" class="import-secondary" id="chat-date-cancel">Cancelar</button>
+        <button type="submit" class="import-primary">Ir</button>
+      </div>
+    </form>
     <section id="messages" class="messages"></section>
+    <button type="button" class="scroll-bottom hidden" id="scroll-bottom" aria-label="Ir para as mensagens mais recentes" title="Ir para as mensagens mais recentes"></button>
+
+    <aside class="media-panel hidden" id="media-panel" aria-label="Mídia, links e docs">
+      <header class="media-panel-header">
+        <button type="button" class="theme-toggle media-panel-close" id="media-panel-close" aria-label="Fechar">×</button>
+        <h2>Mídia, links e docs</h2>
+      </header>
+      <div class="media-panel-tabs" id="media-panel-tabs" role="tablist">
+        <button type="button" class="media-panel-tab is-active" data-media-kind="media" role="tab">Mídia</button>
+        <button type="button" class="media-panel-tab" data-media-kind="docs" role="tab">Docs</button>
+        <button type="button" class="media-panel-tab" data-media-kind="links" role="tab">Links</button>
+      </div>
+      <div class="media-panel-body" id="media-panel-body"></div>
+    </aside>
   </main>
 </div>
 
@@ -69,6 +109,10 @@
             <div><dt>Arquivada</dt><dd id="info-archived"></dd></div>
             <div><dt>Silenciada até</dt><dd id="info-muted"></dd></div>
           </dl>
+          <button type="button" class="info-media-link" id="info-media-link">
+            <span>Mídia, links e docs</span>
+            <span class="group-member-chevron" aria-hidden="true">›</span>
+          </button>
           <section id="group-info-section" class="hidden">
             <h4>Grupo</h4>
             <p><strong>Criador:</strong> <span id="group-creator"></span></p>
@@ -90,9 +134,20 @@
 
 <div class="image-viewer-modal hidden" id="image-viewer-modal" aria-hidden="true">
   <div class="image-viewer-backdrop" data-close-image-viewer="true"></div>
-  <article class="image-viewer-content" role="dialog" aria-modal="true" aria-label="Visualizador de imagem">
-    <button type="button" class="image-viewer-close" id="image-viewer-close" aria-label="Fechar">×</button>
-    <img id="image-viewer-image" src="" alt="Imagem da mensagem">
+  <article class="image-viewer-content" role="dialog" aria-modal="true" aria-label="Visualizador de mídia">
+    <header class="image-viewer-toolbar">
+      <span class="image-viewer-date" id="image-viewer-date"></span>
+      <div class="image-viewer-actions">
+        <button type="button" class="image-viewer-goto hidden" id="image-viewer-goto">Mostrar na conversa</button>
+        <button type="button" class="image-viewer-close" id="image-viewer-close" aria-label="Fechar">×</button>
+      </div>
+    </header>
+    <div class="image-viewer-stage">
+      <button type="button" class="image-viewer-nav is-prev hidden" id="image-viewer-prev" aria-label="Anterior">‹</button>
+      <img id="image-viewer-image" src="" alt="Imagem da mensagem">
+      <video id="image-viewer-video" class="hidden" controls playsinline></video>
+      <button type="button" class="image-viewer-nav is-next hidden" id="image-viewer-next" aria-label="Próxima">›</button>
+    </div>
     <p id="image-viewer-caption"></p>
   </article>
 </div>
@@ -113,8 +168,8 @@
       <input type="file" name="file" id="import-file" accept=".zip,application/zip" required>
     </label>
     <label class="import-field">
-      <span>Seu nome na conversa <small>(opcional – suas mensagens aparecem à direita)</small></span>
-      <input type="text" name="me" id="import-me" autocomplete="off" placeholder="ex.: Ana">
+      <span>Seu nome na conversa <small>(opcional – é identificado automaticamente; preencha só se errar)</small></span>
+      <input type="text" name="me" id="import-me" autocomplete="off" placeholder="Identificar automaticamente">
     </label>
     <p class="import-status" id="import-status" role="status" aria-live="polite"></p>
     <div class="import-actions">
