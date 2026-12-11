@@ -26,3 +26,6 @@ imported-chats/
 
 # Static site build (GitHub Pages)
 _site/
+
+# Local environment secrets
+.env
