@@ -17,7 +17,7 @@ class AppConfig:
         """Build config from a user-provided backup directory path."""
         backup_dir_value = (backup_dir_override or "").strip()
         if not backup_dir_value:
-            raise FileNotFoundError("WhatsApp directory is not configured. Pass --whatsapp-dir /path/to/WhatsApp.")
+            raise FileNotFoundError("Pasta do WhatsApp não configurada. Use --whatsapp-dir /caminho/para/WhatsApp.")
         backup_dir = Path(backup_dir_value).expanduser()
         return cls(
             backup_dir=backup_dir,
@@ -28,6 +28,6 @@ class AppConfig:
     def validate(self) -> None:
         """Validate that required backup files exist on disk."""
         if not self.backup_dir.exists():
-            raise FileNotFoundError(f"WhatsApp backup directory not found: {self.backup_dir}")
+            raise FileNotFoundError(f"Pasta do WhatsApp não encontrada: {self.backup_dir}")
         if not self.chat_db_path.exists():
-            raise FileNotFoundError(f"ChatStorage.sqlite not found: {self.chat_db_path}")
+            raise FileNotFoundError(f"ChatStorage.sqlite não encontrado: {self.chat_db_path}")

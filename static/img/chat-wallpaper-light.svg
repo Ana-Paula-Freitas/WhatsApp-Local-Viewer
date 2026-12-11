@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="420" viewBox="0 0 420 420">
+<g fill="none" stroke="#d6cfc4" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke">
+  <path transform="translate(26.4 19.7) rotate(19) scale(0.96) translate(-12 -12)" d="M3 6h18v12H3Z M3 6l9 7 9-7"/>
+  <path transform="translate(26.4 439.7) rotate(19) scale(0.96) translate(-12 -12)" d="M3 6h18v12H3Z M3 6l9 7 9-7"/>
+  <path transform="translate(446.4 19.7) rotate(19) scale(0.96) translate(-12 -12)" d="M3 6h18v12H3Z M3 6l9 7 9-7"/>
+  <path transform="translate(446.4 439.7) rotate(19) scale(0.96) translate(-12 -12)" d="M3 6h18v12H3Z M3 6l9 7 9-7"/>
+  <path transform="translate(61.4 15.7) rotate(-28) scale(1.08) translate(-12 -12)" d="M6 3h4l1.5 4-2.5 1.5a11 11 0 0 0 6.5 6.5L17 12.5l4 1.5v4a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2Z"/>
+  <path transform="translate(61.4 435.7) rotate(-28) scale(1.08) translate(-12 -12)" d="M6 3h4l1.5 4-2.5 1.5a11 11 0 0 0 6.5 6.5L17 12.5l4 1.5v4a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2Z"/>
+  <path transform="translate(104.0 17.9) rotate(-26) scale(1.09) translate(-12 -12)" d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/>
+  <path transform="translate(104.0 437.9) rotate(-26) scale(1.09) translate(-12 -12)" d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/>
+  <path transform="translate(142.5 17.7) rotate(27) scale(1.11) translate(-12 -12)" d="M4 15v-3a8 8 0 0 1 16 0v3 M4 15h3v5H4Z M17 15h3v5h-3Z"/>
+  <path transform="translate(142.5 437.7) rotate(27) scale(1.11) translate(-12 -12)" d="M4 15v-3a8 8 0 0 1 16 0v3 M4 15h3v5H4Z M17 15h3v5h-3Z"/>
+  <path transform="translate(190.0 15.6) rotate(3) scale(1.01) translate(-12 -12)" d="M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11Z M12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/>
+  <path transform="translate(190.0 435.6) rotate(3) scale(1.01) translate(-12 -12)" d="M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11Z M12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/>
+  <path transform="translate(228.5 16.7) rotate(-11) scale(0.98) translate(-12 -12)" d="M3 8h4l2-3h6l2 3h4v11H3Z M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/>
+  <path transform="translate(228.5 436.7) rotate(-11) scale(0.98) translate(-12 -12)" d="M3 8h4l2-3h6l2 3h4v11H3Z M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/>
+  <path transform="translate(268.2 21.9) rotate(-24) scale(1.00) translate(-12 -12)" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M8 14s1.5 2.5 4 2.5 4-2.5 4-2.5 M9 9.5h.01 M15 9.5h.01"/>
+  <path transform="translate(268.2 441.9) rotate(-24) scale(1.00) translate(-12 -12)" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M8 14s1.5 2.5 4 2.5 4-2.5 4-2.5 M9 9.5h.01 M15 9.5h.01"/>
+  <path transform="translate(315.8 22.4) rotate(2) scale(1.07) translate(-12 -12)" d="M4 5h16v10H9l-5 4Z M8 9h8 M8 12h5"/>
+  <path transform="translate(315.8 442.4) rotate(2) scale(1.07) translate(-12 -12)" d="M4 5h16v10H9l-5 4Z M8 9h8 M8 12h5"/>
+  <path transform="translate(356.6 26.1) rotate(-15) scale(1.04) translate(-12 -12)" d="M21 3 3 10.5l7 2.5 2.5 7Z M10 13l11-10"/>
+  <path transform="translate(356.6 446.1) rotate(-15) scale(1.04) translate(-12 -12)" d="M21 3 3 10.5l7 2.5 2.5 7Z M10 13l11-10"/>
+  <path transform="translate(401.4 17.9) rotate(2) scale(1.09) translate(-12 -12)" d="M9 18V5l11-2v13 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
+  <path transform="translate(401.4 437.9) rotate(2) scale(1.09) translate(-12 -12)" d="M9 18V5l11-2v13 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
+  <path transform="translate(-18.6 17.9) rotate(2) scale(1.09) translate(-12 -12)" d="M9 18V5l11-2v13 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
+  <path transform="translate(-18.6 437.9) rotate(2) scale(1.09) translate(-12 -12)" d="M9 18V5l11-2v13 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
+  <path transform="translate(44.8 60.5) rotate(-23) scale(1.20) translate(-12 -12)" d="M21 3 3 10.5l7 2.5 2.5 7Z M10 13l11-10"/>
+  <path transform="translate(80.0 61.1) rotate(-5) scale(1.18) translate(-12 -12)" d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/>
+  <path transform="translate(129.2 63.9) rotate(-11) scale(1.17) translate(-12 -12)" d="M4 5h16v10H9l-5 4Z M8 9h8 M8 12h5"/>
+  <path transform="translate(169.1 64.0) rotate(20) scale(1.06) translate(-12 -12)" d="M12 15c3.3 0 6-3 6-6.5S15.3 2 12 2 6 5 6 8.5 8.7 15 12 15Z M12 15l-1 2h2Z M12 17c0 2-2 2.5-1 5"/>
+  <path transform="translate(209.7 65.0) rotate(12) scale(0.97) translate(-12 -12)" d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4"/>
+  <path transform="translate(257.9 66.9) rotate(-7) scale(1.02) translate(-12 -12)" d="M4 15v-3a8 8 0 0 1 16 0v3 M4 15h3v5H4Z M17 15h3v5h-3Z"/>
+  <path transform="translate(288.3 62.5) rotate(-23) scale(0.99) translate(-12 -12)" d="M21 3 3 10.5l7 2.5 2.5 7Z M10 13l11-10"/>
+  <path transform="translate(332.6 60.4) rotate(-6) scale(1.13) translate(-12 -12)" d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7Z"/>
+  <path transform="translate(373.0 62.4) rotate(23) scale(1.09) translate(-12 -12)" d="M4 10h16v10H4Z M3 7h18v3H3Z M12 7v13 M12 7c-2-4-6-3-5 0 M12 7c2-4 6-3 5 0"/>
+  <path transform="translate(424.4 60.3) rotate(-8) scale(1.05) translate(-12 -12)" d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15Z M5 19l8-8"/>
+  <path transform="translate(4.4 60.3) rotate(-8) scale(1.05) translate(-12 -12)" d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15Z M5 19l8-8"/>
+  <path transform="translate(26.5 100.8) rotate(-16) scale(0.99) translate(-12 -12)" d="M12 15c3.3 0 6-3 6-6.5S15.3 2 12 2 6 5 6 8.5 8.7 15 12 15Z M12 15l-1 2h2Z M12 17c0 2-2 2.5-1 5"/>
+  <path transform="translate(446.5 100.8) rotate(-16) scale(0.99) translate(-12 -12)" d="M12 15c3.3 0 6-3 6-6.5S15.3 2 12 2 6 5 6 8.5 8.7 15 12 15Z M12 15l-1 2h2Z M12 17c0 2-2 2.5-1 5"/>
+  <path transform="translate(57.1 109.0) rotate(-13) scale(1.00) translate(-12 -12)" d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18Z"/>
+  <path transform="translate(104.0 103.4) rotate(27) scale(1.09) translate(-12 -12)" d="M3 8h4l2-3h6l2 3h4v11H3Z M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/>
+  <path transform="translate(152.4 106.9) rotate(-3) scale(1.13) translate(-12 -12)" d="M13 2 5 13h6l-1 9 8-11h-6Z"/>
+  <path transform="translate(187.7 103.8) rotate(8) scale(0.98) translate(-12 -12)" d="M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11Z M12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/>
+  <path transform="translate(227.3 110.8) rotate(-23) scale(1.06) translate(-12 -12)" d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7Z"/>
+  <path transform="translate(267.6 99.0) rotate(-24) scale(0.99) translate(-12 -12)" d="M6 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M18 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M6 15l4-7h5l3 7 M10 8 9 6H7 M12 15l3-7"/>
+  <path transform="translate(316.4 99.8) rotate(-7) scale(1.00) translate(-12 -12)" d="M21 3 3 10.5l7 2.5 2.5 7Z M10 13l11-10"/>
+  <path transform="translate(362.5 106.2) rotate(-23) scale(1.07) translate(-12 -12)" d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4"/>
+  <path transform="translate(404.9 104.6) rotate(-25) scale(1.07) translate(-12 -12)" d="M4 10h16v10H4Z M3 7h18v3H3Z M12 7v13 M12 7c-2-4-6-3-5 0 M12 7c2-4 6-3 5 0"/>
+  <path transform="translate(-15.1 104.6) rotate(-25) scale(1.07) translate(-12 -12)" d="M4 10h16v10H4Z M3 7h18v3H3Z M12 7v13 M12 7c-2-4-6-3-5 0 M12 7c2-4 6-3 5 0"/>
+  <path transform="translate(45.0 149.9) rotate(12) scale(1.07) translate(-12 -12)" d="M6 3h4l1.5 4-2.5 1.5a11 11 0 0 0 6.5 6.5L17 12.5l4 1.5v4a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2Z"/>
+  <path transform="translate(78.3 152.4) rotate(-21) scale(1.08) translate(-12 -12)" d="M13 2 5 13h6l-1 9 8-11h-6Z"/>
+  <path transform="translate(131.0 150.1) rotate(9) scale(1.02) translate(-12 -12)" d="M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11Z M12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/>
+  <path transform="translate(170.4 144.1) rotate(-20) scale(1.04) translate(-12 -12)" d="M4 5h16v10H9l-5 4Z M8 9h8 M8 12h5"/>
+  <path transform="translate(210.4 150.3) rotate(-17) scale(1.03) translate(-12 -12)" d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4"/>
+  <path transform="translate(255.7 150.8) rotate(-16) scale(1.13) translate(-12 -12)" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M8 14s1.5 2.5 4 2.5 4-2.5 4-2.5 M9 9.5h.01 M15 9.5h.01"/>
+  <path transform="translate(293.9 149.8) rotate(17) scale(1.20) translate(-12 -12)" d="M13 2 5 13h6l-1 9 8-11h-6Z"/>
+  <path transform="translate(333.1 149.3) rotate(-3) scale(1.19) translate(-12 -12)" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 7v5l3 2"/>
+  <path transform="translate(383.5 145.4) rotate(-16) scale(1.01) translate(-12 -12)" d="M21 3 3 10.5l7 2.5 2.5 7Z M10 13l11-10"/>
+  <path transform="translate(-36.5 145.4) rotate(-16) scale(1.01) translate(-12 -12)" d="M21 3 3 10.5l7 2.5 2.5 7Z M10 13l11-10"/>
+  <path transform="translate(418.1 146.8) rotate(7) scale(1.20) translate(-12 -12)" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M8 14s1.5 2.5 4 2.5 4-2.5 4-2.5 M9 9.5h.01 M15 9.5h.01"/>
+  <path transform="translate(-1.9 146.8) rotate(7) scale(1.20) translate(-12 -12)" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M8 14s1.5 2.5 4 2.5 4-2.5 4-2.5 M9 9.5h.01 M15 9.5h.01"/>
+  <path transform="translate(20.8 190.8) rotate(-25) scale(1.15) translate(-12 -12)" d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/>
+  <path transform="translate(440.8 190.8) rotate(-25) scale(1.15) translate(-12 -12)" d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/>
+  <path transform="translate(67.9 192.4) rotate(-1) scale(1.14) translate(-12 -12)" d="M3 8h4l2-3h6l2 3h4v11H3Z M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/>
+  <path transform="translate(104.2 190.6) rotate(27) scale(0.97) translate(-12 -12)" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M8 14s1.5 2.5 4 2.5 4-2.5 4-2.5 M9 9.5h.01 M15 9.5h.01"/>
+  <path transform="translate(146.6 191.9) rotate(-20) scale(0.97) translate(-12 -12)" d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15Z M5 19l8-8"/>
+  <path transform="translate(183.3 190.1) rotate(9) scale(1.07) translate(-12 -12)" d="M3 8h4l2-3h6l2 3h4v11H3Z M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/>
+  <path transform="translate(234.9 194.8) rotate(-9) scale(1.11) translate(-12 -12)" d="M6 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M18 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M6 15l4-7h5l3 7 M10 8 9 6H7 M12 15l3-7"/>
+  <path transform="translate(273.6 183.3) rotate(14) scale(1.15) translate(-12 -12)" d="M13 2 5 13h6l-1 9 8-11h-6Z"/>
+  <path transform="translate(315.3 194.2) rotate(22) scale(1.06) translate(-12 -12)" d="M6 3h4l1.5 4-2.5 1.5a11 11 0 0 0 6.5 6.5L17 12.5l4 1.5v4a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2Z"/>
+  <path transform="translate(351.3 185.6) rotate(16) scale(1.08) translate(-12 -12)" d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18Z"/>
+  <path transform="translate(396.1 188.0) rotate(25) scale(0.98) translate(-12 -12)" d="M21 3 3 10.5l7 2.5 2.5 7Z M10 13l11-10"/>
+  <path transform="translate(-23.9 188.0) rotate(25) scale(0.98) translate(-12 -12)" d="M21 3 3 10.5l7 2.5 2.5 7Z M10 13l11-10"/>
+  <path transform="translate(46.8 232.9) rotate(1) scale(1.15) translate(-12 -12)" d="M12 15c3.3 0 6-3 6-6.5S15.3 2 12 2 6 5 6 8.5 8.7 15 12 15Z M12 15l-1 2h2Z M12 17c0 2-2 2.5-1 5"/>
+  <path transform="translate(79.6 226.8) rotate(22) scale(1.08) translate(-12 -12)" d="M13 2 5 13h6l-1 9 8-11h-6Z"/>
+  <path transform="translate(127.3 234.3) rotate(-22) scale(0.99) translate(-12 -12)" d="M9 18V5l11-2v13 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
+  <path transform="translate(170.7 231.7) rotate(1) scale(1.03) translate(-12 -12)" d="M6 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M18 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M6 15l4-7h5l3 7 M10 8 9 6H7 M12 15l3-7"/>
+  <path transform="translate(209.8 234.3) rotate(-27) scale(1.17) translate(-12 -12)" d="M13 2 5 13h6l-1 9 8-11h-6Z"/>
+  <path transform="translate(249.3 234.3) rotate(4) scale(1.08) translate(-12 -12)" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M8 14s1.5 2.5 4 2.5 4-2.5 4-2.5 M9 9.5h.01 M15 9.5h.01"/>
+  <path transform="translate(293.3 232.4) rotate(1) scale(1.08) translate(-12 -12)" d="M4 5h16v10H9l-5 4Z M8 9h8 M8 12h5"/>
+  <path transform="translate(335.4 231.4) rotate(26) scale(1.07) translate(-12 -12)" d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Z M16 10h2a2.5 2.5 0 0 1 0 5h-2 M8 2.5c-1 1 1 2 0 3.5 M12 2.5c-1 1 1 2 0 3.5"/>
+  <path transform="translate(382.5 236.3) rotate(4) scale(1.01) translate(-12 -12)" d="M13 2 5 13h6l-1 9 8-11h-6Z"/>
+  <path transform="translate(-37.5 236.3) rotate(4) scale(1.01) translate(-12 -12)" d="M13 2 5 13h6l-1 9 8-11h-6Z"/>
+  <path transform="translate(424.1 226.6) rotate(-3) scale(0.98) translate(-12 -12)" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M8 14s1.5 2.5 4 2.5 4-2.5 4-2.5 M9 9.5h.01 M15 9.5h.01"/>
+  <path transform="translate(4.1 226.6) rotate(-3) scale(0.98) translate(-12 -12)" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M8 14s1.5 2.5 4 2.5 4-2.5 4-2.5 M9 9.5h.01 M15 9.5h.01"/>
+  <path transform="translate(23.1 272.1) rotate(-12) scale(1.00) translate(-12 -12)" d="M4 5h16v10H9l-5 4Z M8 9h8 M8 12h5"/>
+  <path transform="translate(443.1 272.1) rotate(-12) scale(1.00) translate(-12 -12)" d="M4 5h16v10H9l-5 4Z M8 9h8 M8 12h5"/>
+  <path transform="translate(67.8 268.9) rotate(10) scale(1.13) translate(-12 -12)" d="M3 8h4l2-3h6l2 3h4v11H3Z M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/>
+  <path transform="translate(102.0 268.6) rotate(15) scale(1.07) translate(-12 -12)" d="M9 18V5l11-2v13 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
+  <path transform="translate(145.8 272.8) rotate(20) scale(1.20) translate(-12 -12)" d="M6 3h4l1.5 4-2.5 1.5a11 11 0 0 0 6.5 6.5L17 12.5l4 1.5v4a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2Z"/>
+  <path transform="translate(191.5 278.9) rotate(-5) scale(1.05) translate(-12 -12)" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M8 14s1.5 2.5 4 2.5 4-2.5 4-2.5 M9 9.5h.01 M15 9.5h.01"/>
+  <path transform="translate(228.8 275.7) rotate(3) scale(0.95) translate(-12 -12)" d="M12 15c3.3 0 6-3 6-6.5S15.3 2 12 2 6 5 6 8.5 8.7 15 12 15Z M12 15l-1 2h2Z M12 17c0 2-2 2.5-1 5"/>
+  <path transform="translate(275.4 271.6) rotate(-12) scale(1.08) translate(-12 -12)" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 7v5l3 2"/>
+  <path transform="translate(310.4 278.0) rotate(23) scale(1.01) translate(-12 -12)" d="M4 5h16v10H9l-5 4Z M8 9h8 M8 12h5"/>
+  <path transform="translate(354.2 267.5) rotate(-14) scale(1.14) translate(-12 -12)" d="M6 3h4l1.5 4-2.5 1.5a11 11 0 0 0 6.5 6.5L17 12.5l4 1.5v4a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2Z"/>
+  <path transform="translate(402.8 277.2) rotate(27) scale(1.12) translate(-12 -12)" d="M9 18V5l11-2v13 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
+  <path transform="translate(-17.2 277.2) rotate(27) scale(1.12) translate(-12 -12)" d="M9 18V5l11-2v13 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
+  <path transform="translate(37.8 320.0) rotate(12) scale(1.09) translate(-12 -12)" d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15Z M5 19l8-8"/>
+  <path transform="translate(457.8 320.0) rotate(12) scale(1.09) translate(-12 -12)" d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15Z M5 19l8-8"/>
+  <path transform="translate(81.3 318.6) rotate(24) scale(1.00) translate(-12 -12)" d="M4 5h16v10H9l-5 4Z M8 9h8 M8 12h5"/>
+  <path transform="translate(131.3 316.6) rotate(-25) scale(1.15) translate(-12 -12)" d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Z M16 10h2a2.5 2.5 0 0 1 0 5h-2 M8 2.5c-1 1 1 2 0 3.5 M12 2.5c-1 1 1 2 0 3.5"/>
+  <path transform="translate(162.8 319.4) rotate(-10) scale(1.06) translate(-12 -12)" d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18Z"/>
+  <path transform="translate(209.0 320.0) rotate(-27) scale(1.11) translate(-12 -12)" d="M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11Z M12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/>
+  <path transform="translate(257.3 320.6) rotate(-19) scale(1.02) translate(-12 -12)" d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18Z"/>
+  <path transform="translate(295.5 315.4) rotate(-3) scale(1.00) translate(-12 -12)" d="M3 6h18v12H3Z M3 6l9 7 9-7"/>
+  <path transform="translate(333.2 318.6) rotate(-28) scale(1.20) translate(-12 -12)" d="M9 18V5l11-2v13 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
+  <path transform="translate(380.8 315.6) rotate(-2) scale(1.00) translate(-12 -12)" d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/>
+  <path transform="translate(-39.2 315.6) rotate(-2) scale(1.00) translate(-12 -12)" d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/>
+  <path transform="translate(415.3 318.8) rotate(-0) scale(1.06) translate(-12 -12)" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 7v5l3 2"/>
+  <path transform="translate(-4.7 318.8) rotate(-0) scale(1.06) translate(-12 -12)" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 7v5l3 2"/>
+  <path transform="translate(26.6 354.7) rotate(-16) scale(1.00) translate(-12 -12)" d="M12 15c3.3 0 6-3 6-6.5S15.3 2 12 2 6 5 6 8.5 8.7 15 12 15Z M12 15l-1 2h2Z M12 17c0 2-2 2.5-1 5"/>
+  <path transform="translate(446.6 354.7) rotate(-16) scale(1.00) translate(-12 -12)" d="M12 15c3.3 0 6-3 6-6.5S15.3 2 12 2 6 5 6 8.5 8.7 15 12 15Z M12 15l-1 2h2Z M12 17c0 2-2 2.5-1 5"/>
+  <path transform="translate(67.0 359.5) rotate(-6) scale(1.11) translate(-12 -12)" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M8 14s1.5 2.5 4 2.5 4-2.5 4-2.5 M9 9.5h.01 M15 9.5h.01"/>
+  <path transform="translate(110.8 361.0) rotate(8) scale(0.95) translate(-12 -12)" d="M12 15c3.3 0 6-3 6-6.5S15.3 2 12 2 6 5 6 8.5 8.7 15 12 15Z M12 15l-1 2h2Z M12 17c0 2-2 2.5-1 5"/>
+  <path transform="translate(146.2 351.7) rotate(-7) scale(1.12) translate(-12 -12)" d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4"/>
+  <path transform="translate(191.0 354.4) rotate(-12) scale(1.01) translate(-12 -12)" d="M13 2 5 13h6l-1 9 8-11h-6Z"/>
+  <path transform="translate(227.2 354.2) rotate(-8) scale(0.95) translate(-12 -12)" d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/>
+  <path transform="translate(278.7 357.6) rotate(28) scale(1.01) translate(-12 -12)" d="M3 6h18v12H3Z M3 6l9 7 9-7"/>
+  <path transform="translate(311.6 353.2) rotate(-25) scale(1.03) translate(-12 -12)" d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Z M16 10h2a2.5 2.5 0 0 1 0 5h-2 M8 2.5c-1 1 1 2 0 3.5 M12 2.5c-1 1 1 2 0 3.5"/>
+  <path transform="translate(357.0 353.4) rotate(-30) scale(1.08) translate(-12 -12)" d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4"/>
+  <path transform="translate(402.8 352.7) rotate(-6) scale(1.10) translate(-12 -12)" d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Z M16 10h2a2.5 2.5 0 0 1 0 5h-2 M8 2.5c-1 1 1 2 0 3.5 M12 2.5c-1 1 1 2 0 3.5"/>
+  <path transform="translate(-17.2 352.7) rotate(-6) scale(1.10) translate(-12 -12)" d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Z M16 10h2a2.5 2.5 0 0 1 0 5h-2 M8 2.5c-1 1 1 2 0 3.5 M12 2.5c-1 1 1 2 0 3.5"/>
+  <path transform="translate(39.7 395.8) rotate(2) scale(1.10) translate(-12 -12)" d="M3 6h18v12H3Z M3 6l9 7 9-7"/>
+  <path transform="translate(39.7 -24.2) rotate(2) scale(1.10) translate(-12 -12)" d="M3 6h18v12H3Z M3 6l9 7 9-7"/>
+  <path transform="translate(459.7 395.8) rotate(2) scale(1.10) translate(-12 -12)" d="M3 6h18v12H3Z M3 6l9 7 9-7"/>
+  <path transform="translate(459.7 -24.2) rotate(2) scale(1.10) translate(-12 -12)" d="M3 6h18v12H3Z M3 6l9 7 9-7"/>
+  <path transform="translate(85.9 401.6) rotate(-7) scale(1.17) translate(-12 -12)" d="M3 8h4l2-3h6l2 3h4v11H3Z M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/>
+  <path transform="translate(85.9 -18.4) rotate(-7) scale(1.17) translate(-12 -12)" d="M3 8h4l2-3h6l2 3h4v11H3Z M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/>
+  <path transform="translate(128.6 398.9) rotate(7) scale(1.02) translate(-12 -12)" d="M21 3 3 10.5l7 2.5 2.5 7Z M10 13l11-10"/>
+  <path transform="translate(128.6 -21.1) rotate(7) scale(1.02) translate(-12 -12)" d="M21 3 3 10.5l7 2.5 2.5 7Z M10 13l11-10"/>
+  <path transform="translate(162.5 403.0) rotate(8) scale(1.17) translate(-12 -12)" d="M3 8h4l2-3h6l2 3h4v11H3Z M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/>
+  <path transform="translate(162.5 -17.0) rotate(8) scale(1.17) translate(-12 -12)" d="M3 8h4l2-3h6l2 3h4v11H3Z M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/>
+  <path transform="translate(205.7 399.3) rotate(20) scale(1.08) translate(-12 -12)" d="M13 2 5 13h6l-1 9 8-11h-6Z"/>
+  <path transform="translate(205.7 -20.7) rotate(20) scale(1.08) translate(-12 -12)" d="M13 2 5 13h6l-1 9 8-11h-6Z"/>
+  <path transform="translate(255.9 400.0) rotate(11) scale(1.17) translate(-12 -12)" d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/>
+  <path transform="translate(255.9 -20.0) rotate(11) scale(1.17) translate(-12 -12)" d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/>
+  <path transform="translate(289.0 393.5) rotate(28) scale(1.11) translate(-12 -12)" d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4"/>
+  <path transform="translate(289.0 -26.5) rotate(28) scale(1.11) translate(-12 -12)" d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4"/>
+  <path transform="translate(340.0 399.7) rotate(8) scale(1.11) translate(-12 -12)" d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15Z M5 19l8-8"/>
+  <path transform="translate(340.0 -20.3) rotate(8) scale(1.11) translate(-12 -12)" d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15Z M5 19l8-8"/>
+  <path transform="translate(377.9 393.0) rotate(15) scale(1.15) translate(-12 -12)" d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18Z"/>
+  <path transform="translate(377.9 -27.0) rotate(15) scale(1.15) translate(-12 -12)" d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18Z"/>
+  <path transform="translate(424.8 394.1) rotate(15) scale(1.08) translate(-12 -12)" d="M13 2 5 13h6l-1 9 8-11h-6Z"/>
+  <path transform="translate(424.8 -25.9) rotate(15) scale(1.08) translate(-12 -12)" d="M13 2 5 13h6l-1 9 8-11h-6Z"/>
+  <path transform="translate(4.8 394.1) rotate(15) scale(1.08) translate(-12 -12)" d="M13 2 5 13h6l-1 9 8-11h-6Z"/>
+  <path transform="translate(4.8 -25.9) rotate(15) scale(1.08) translate(-12 -12)" d="M13 2 5 13h6l-1 9 8-11h-6Z"/>
+</g>
+</svg>

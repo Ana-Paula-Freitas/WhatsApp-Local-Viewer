@@ -5,30 +5,37 @@
   <aside class="sidebar" id="sidebar">
     <header class="sidebar-header">
       <div class="sidebar-titlebar">
-        <h1>Chats</h1>
-        <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
-          <span class="theme-toggle-icon" aria-hidden="true"></span>
-        </button>
+        <h1>Conversas</h1>
+        <div class="sidebar-actions">
+          {% if initial_state.import_enabled %}
+          <button type="button" class="theme-toggle import-button" id="import-button" aria-label="Importar conversa exportada (.zip)" title="Importar conversa exportada (.zip)">
+            <span class="import-button-icon" aria-hidden="true"></span>
+          </button>
+          {% endif %}
+          <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Alternar tema" title="Alternar tema">
+            <span class="theme-toggle-icon" aria-hidden="true"></span>
+          </button>
+        </div>
       </div>
-      <input id="chat-search" type="search" placeholder="Search chats">
+      <input id="chat-search" type="search" placeholder="Pesquisar conversas">
       <div class="tabs" id="chat-tabs">
-        <button class="tab is-active" data-tab="all">All <span id="count-all">0</span></button>
-        <button class="tab" data-tab="groups">Groups <span id="count-groups">0</span></button>
-        <button class="tab" data-tab="archived">Archived <span id="count-archived">0</span></button>
+        <button class="tab is-active" data-tab="all">Todas <span id="count-all">0</span></button>
+        <button class="tab" data-tab="groups">Grupos <span id="count-groups">0</span></button>
+        <button class="tab" data-tab="archived">Arquivadas <span id="count-archived">0</span></button>
       </div>
     </header>
     <ul id="chat-list" class="chat-list"></ul>
   </aside>
 
-  <div class="sidebar-resizer" id="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize chat list"></div>
+  <div class="sidebar-resizer" id="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Redimensionar lista de conversas"></div>
 
   <main class="chat-panel">
     <header class="chat-header">
-      <button type="button" class="chat-back-button" id="chat-back-button" aria-label="Back to chats">←</button>
+      <button type="button" class="chat-back-button" id="chat-back-button" aria-label="Voltar para as conversas">←</button>
       <button type="button" class="chat-contact" id="chat-contact-button">
         <span class="avatar avatar-lg" id="chat-header-avatar"></span>
         <span class="chat-contact-meta">
-          <span class="chat-contact-title" id="chat-title">Select a chat</span>
+          <span class="chat-contact-title" id="chat-title">Selecione uma conversa</span>
         </span>
       </button>
     </header>
@@ -38,40 +45,40 @@
 
 <div class="info-modal hidden" id="info-modal" aria-hidden="true">
   <div class="info-modal-backdrop" data-close-modal="true"></div>
-  <article class="info-modal-content" role="dialog" aria-modal="true" aria-label="Chat info">
-    <button type="button" class="info-close" id="info-close-button" aria-label="Close">×</button>
+  <article class="info-modal-content" role="dialog" aria-modal="true" aria-label="Dados da conversa">
+    <button type="button" class="info-close" id="info-close-button" aria-label="Fechar">×</button>
     <div class="info-layout">
       <aside class="info-nav hidden" id="group-info-nav">
-        <h4>Group</h4>
-        <button type="button" class="info-nav-btn is-active" data-info-view="info">Info</button>
-        <button type="button" class="info-nav-btn" data-info-view="members">Members</button>
+        <h4>Grupo</h4>
+        <button type="button" class="info-nav-btn is-active" data-info-view="info">Dados</button>
+        <button type="button" class="info-nav-btn" data-info-view="members">Membros</button>
       </aside>
       <section class="info-main">
         <div class="info-header">
           <span class="avatar avatar-xl" id="info-avatar"></span>
           <div class="info-header-meta">
-            <h3 id="info-title">Chat info</h3>
+            <h3 id="info-title">Dados da conversa</h3>
             <p id="info-tagline"></p>
             <p id="info-number"></p>
           </div>
         </div>
         <div id="info-view-info" class="info-view">
           <dl class="info-stats">
-            <div><dt>Type</dt><dd id="info-type"></dd></div>
-            <div><dt>Unread</dt><dd id="info-unread"></dd></div>
-            <div><dt>Archived</dt><dd id="info-archived"></dd></div>
-            <div><dt>Muted Until</dt><dd id="info-muted"></dd></div>
+            <div><dt>Tipo</dt><dd id="info-type"></dd></div>
+            <div><dt>Não lidas</dt><dd id="info-unread"></dd></div>
+            <div><dt>Arquivada</dt><dd id="info-archived"></dd></div>
+            <div><dt>Silenciada até</dt><dd id="info-muted"></dd></div>
           </dl>
           <section id="group-info-section" class="hidden">
-            <h4>Group</h4>
-            <p><strong>Creator:</strong> <span id="group-creator"></span></p>
-            <p><strong>Owner:</strong> <span id="group-owner"></span></p>
-            <p><strong>Members:</strong> <span id="group-member-count"></span></p>
+            <h4>Grupo</h4>
+            <p><strong>Criador:</strong> <span id="group-creator"></span></p>
+            <p><strong>Proprietário:</strong> <span id="group-owner"></span></p>
+            <p><strong>Membros:</strong> <span id="group-member-count"></span></p>
           </section>
         </div>
         <div id="info-view-members" class="info-view hidden">
           <div class="members-head">
-            <h4>Members</h4>
+            <h4>Membros</h4>
             <span id="group-member-count-summary"></span>
           </div>
           <ul id="group-members" class="group-members"></ul>
@@ -83,12 +90,37 @@
 
 <div class="image-viewer-modal hidden" id="image-viewer-modal" aria-hidden="true">
   <div class="image-viewer-backdrop" data-close-image-viewer="true"></div>
-  <article class="image-viewer-content" role="dialog" aria-modal="true" aria-label="Image viewer">
-    <button type="button" class="image-viewer-close" id="image-viewer-close" aria-label="Close">×</button>
-    <img id="image-viewer-image" src="" alt="Message image">
+  <article class="image-viewer-content" role="dialog" aria-modal="true" aria-label="Visualizador de imagem">
+    <button type="button" class="image-viewer-close" id="image-viewer-close" aria-label="Fechar">×</button>
+    <img id="image-viewer-image" src="" alt="Imagem da mensagem">
     <p id="image-viewer-caption"></p>
   </article>
 </div>
+
+{% if initial_state.import_enabled %}
+<dialog class="import-dialog" id="import-dialog" aria-labelledby="import-dialog-title">
+  <form id="import-form" method="dialog">
+    <h3 id="import-dialog-title">Importar conversa exportada</h3>
+    <p class="import-hint">
+      No WhatsApp (em português), abra uma conversa → <em>Mais</em> → <em>Exportar conversa</em> e escolha aqui o
+      arquivo <code>.zip</code> gerado. Importar a mesma conversa de novo substitui a cópia anterior.
+    </p>
+    <label class="import-field">
+      <span>Conversa exportada (.zip)</span>
+      <input type="file" name="file" id="import-file" accept=".zip,application/zip" required>
+    </label>
+    <label class="import-field">
+      <span>Seu nome na conversa <small>(opcional – suas mensagens aparecem à direita)</small></span>
+      <input type="text" name="me" id="import-me" autocomplete="off" placeholder="ex.: Ana">
+    </label>
+    <p class="import-status" id="import-status" role="status" aria-live="polite"></p>
+    <div class="import-actions">
+      <button type="button" class="import-secondary" id="import-cancel">Cancelar</button>
+      <button type="submit" class="import-primary" id="import-submit">Importar</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
 
 {% if error_message %}
 <div class="error-banner">{{ error_message }}</div>

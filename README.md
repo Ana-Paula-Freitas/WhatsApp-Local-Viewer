@@ -70,9 +70,36 @@ The app looks for these files inside that directory:
 
 ---
 
+## 📥 Importing exported chats (.zip, Portuguese – Brazil)
+
+You can also browse chats exported with WhatsApp's **Mais → Exportar conversa** (with or without media), as long as
+WhatsApp was set to **Portuguese (Brazil)** when exporting. Both Android (`Conversa do WhatsApp com Fulano.txt`) and
+iPhone (`_chat.txt`) exports are supported.
+
+Imported chats live in their own **import library** folder, never in a real WhatsApp data directory:
+
+```bash
+# From the browser: start the viewer on an empty (or new) folder and use the upload button next to the theme toggle
+uv run app.py --whatsapp-dir ./imported-chats
+
+# Or from the command line (several zips at once)
+uv run chat_import.py "Conversa do WhatsApp com Fulano.zip" --library-dir ./imported-chats --me "Your Name"
+```
+
+- `--me` / *Your name in the chat*: your display name as it appears in the export, so your messages show on the right.
+- Times are interpreted in your timezone (the browser's timezone for uploads; `--timezone America/Sao_Paulo` on the CLI).
+- Re-importing the same chat replaces the previous copy (useful for updated exports).
+- Group chats are detected automatically (more than two participants or group notices such as *criou o grupo*).
+
+The import library contains a `ChatStorage.sqlite` with the same layout the viewer reads, plus the extracted media under
+`Message/Media/Imported/`. Uploads are disabled when `--whatsapp-dir` points to a real WhatsApp directory.
+
+---
+
 ## 🔒 Read-only guarantee
 
-This app only reads your data — it never modifies anything:
+This app only reads your WhatsApp data — it never modifies anything (the only writes are zip imports into a separate
+import library folder):
 
 - SQLite is opened with `mode=ro`
 - No `INSERT`, `UPDATE`, or `DELETE` queries are executed

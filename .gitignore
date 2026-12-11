@@ -21,3 +21,5 @@ __pycache__/
 *.log
 
 WhatsApp-dir-sample/
+# Imported WhatsApp chat exports
+imported-chats/

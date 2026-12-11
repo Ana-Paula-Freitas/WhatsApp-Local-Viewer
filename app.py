@@ -3,6 +3,9 @@ from __future__ import annotations
 import argparse
 import re
 import sqlite3
+import tempfile
+import time
+import uuid
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, cast
@@ -10,6 +13,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from flask import Blueprint, Flask, abort, current_app, jsonify, redirect, render_template, request, send_file, url_for
 
+from chat_import import ChatImportError, can_import_into, import_chat_zip
 from config import AppConfig
 from db import close_db, get_db
 from media import (
@@ -32,8 +36,14 @@ from repository import (
 from utils import APPLE_EPOCH_OFFSET
 
 viewer = Blueprint("viewer", __name__)
+MACOS_WHATSAPP_DIR = "~/Library/Group Containers/group.net.whatsapp.WhatsApp.shared"
 MENTION_PATTERN = re.compile(r"(?<!\w)@([0-9]{6,20})\b")
 URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
+UPLOAD_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
+# Each chunk stays well under the request-body caps of reverse proxies such as Codespaces port forwarding.
+IMPORT_CHUNK_MAX_BYTES = 16 * 1024 * 1024
+IMPORT_UPLOAD_MAX_AGE_SECONDS = 24 * 60 * 60
+STREAM_COPY_BYTES = 1024 * 1024
 
 REPLY_METADATA_FALLBACK_QUERY = """
     SELECT
@@ -289,7 +299,7 @@ def _should_replace_member_name(current_name: str, jid: str) -> bool:
 
     lowered = cleaned.lower()
     local = _jid_local_part(jid)
-    if lowered in {".", "-", "unknown"}:
+    if lowered in {".", "-", "unknown", "desconhecido"}:
         return True
     if lowered == jid.strip().lower():
         return True
@@ -773,13 +783,13 @@ def _serialize_call_event(message: MessageItem) -> dict[str, Any] | None:
 
     # In iOS backups this type is often logged call activity with sparse fields.
     if not message.is_from_me and message.message_status in {6, 8}:
-        label = "Missed voice call"
+        label = "Chamada de voz perdida"
     elif message.is_from_me and message.message_status == 6:
-        label = "Outgoing voice call"
+        label = "Chamada de voz efetuada"
     elif message.message_status == 8:
-        label = "Incoming voice call"
+        label = "Chamada de voz recebida"
     else:
-        label = "Voice call"
+        label = "Chamada de voz"
     return {"label": label}
 
 
@@ -787,7 +797,7 @@ def _serialize_poll_event(message: MessageItem) -> dict[str, Any] | None:
     """Serialize poll message rows that ship without text/media payloads."""
     if message.message_type != 46:
         return None
-    title = (message.text or "").strip() or "Poll"
+    title = (message.text or "").strip() or "Enquete"
     return {"title": title}
 
 
@@ -914,7 +924,7 @@ def _resolve_fallback_sender_name(
 ) -> tuple[str, str | None]:
     """Resolve sender name/JID from a fallback reply candidate row."""
     if bool(row["is_from_me"] or 0):
-        return "You", None
+        return "Você", None
 
     sender_jid = str(row["group_member_jid"] or "").strip() or str(row["from_jid"] or "").strip() or None
     if sender_jid:
@@ -929,7 +939,7 @@ def _resolve_fallback_sender_name(
 
     if sender_jid:
         return _member_label_from_jid(sender_jid), sender_jid
-    return "Unknown", None
+    return "Desconhecido", None
 
 
 def _infer_reply_from_media_metadata(
@@ -998,12 +1008,12 @@ def _reply_media_label(media_path: str) -> str:
     app_config = _get_app_config()
     media = build_media_attachment(media_path, "", app_config.backup_dir)
     media_kind_map = {
-        "image": "Photo",
-        "video": "Video",
-        "audio": "Audio",
-        "document": "Document",
+        "image": "Foto",
+        "video": "Vídeo",
+        "audio": "Áudio",
+        "document": "Documento",
     }
-    return media_kind_map.get(media.kind, "Media")
+    return media_kind_map.get(media.kind, "Mídia")
 
 
 def _reply_preview_text(message: MessageItem) -> str:
@@ -1013,24 +1023,24 @@ def _reply_preview_text(message: MessageItem) -> str:
         return raw_text
 
     if message.parent_message_type == 59:
-        return "This message was deleted."
+        return "Esta mensagem foi apagada."
     if message.parent_message_type == 14:
         if not message.parent_is_from_me and message.parent_message_status in {6, 8}:
-            return "Missed voice call"
+            return "Chamada de voz perdida"
         if message.parent_is_from_me and message.parent_message_status == 6:
-            return "Outgoing voice call"
+            return "Chamada de voz efetuada"
         if message.parent_message_status == 8:
-            return "Incoming voice call"
-        return "Voice call"
+            return "Chamada de voz recebida"
+        return "Chamada de voz"
     if message.parent_message_type == 46:
-        return "Poll"
+        return "Enquete"
     if message.parent_media_path:
         return _reply_media_label(message.parent_media_path)
 
     parent_vcard_value = (message.parent_vcard_value or "").strip().upper()
     if message.parent_message_type == 4 or "BEGIN:VCARD" in parent_vcard_value or message.parent_vcard_name:
-        return "Contact card"
-    return "Message"
+        return "Cartão de contato"
+    return "Mensagem"
 
 
 def _serialize_reply(
@@ -1041,7 +1051,7 @@ def _serialize_reply(
     if not message.parent_message_id:
         return _infer_reply_from_media_metadata(message, lookup_cache)
 
-    sender_name = (message.parent_sender_name or "").strip() or "Unknown"
+    sender_name = (message.parent_sender_name or "").strip() or "Desconhecido"
     sender_jid = message.parent_sender_jid
     if not message.parent_is_from_me and message.parent_sender_jid:
         sender_details = _lookup_contact_details(message.parent_sender_jid, lookup_cache)
@@ -1097,7 +1107,7 @@ def _normalize_group_members(raw_members: list[dict[str, Any]]) -> list[dict[str
         ):
             member["name"] = contact_name
         elif not current_name:
-            member["name"] = _member_label_from_jid(member_jid) or "Unknown"
+            member["name"] = _member_label_from_jid(member_jid) or "Desconhecido"
         member["phone"] = str(lookup.get("number") or "").strip() or _number_from_identifier(member_jid)
 
         deduped_members.append(member)
@@ -1256,7 +1266,142 @@ def index() -> str:
     tab = _parse_tab(request.args.get("tab"), strict=False) or "all"
     selected_chat_id = _parse_int(request.args.get("chat"), 0) or None
     initial_state, error_message = _load_initial_state(tab=tab, selected_chat_id=selected_chat_id)
+    import_enabled = _import_enabled()
+    initial_state["import_enabled"] = import_enabled
+    if import_enabled and not _get_app_config().chat_db_path.exists():
+        error_message = (
+            "Nenhuma conversa ainda. Use o botão de importar para adicionar uma conversa exportada do WhatsApp (.zip)."
+        )
     return render_template("index.html", initial_state=initial_state, error_message=error_message)
+
+
+def _import_enabled() -> bool:
+    """Return whether zip imports may write into the configured directory (never real WhatsApp data)."""
+    backup_dir = _get_app_config().backup_dir
+    if backup_dir.resolve() == Path(MACOS_WHATSAPP_DIR).expanduser().resolve():
+        return False
+    return can_import_into(backup_dir)
+
+
+@viewer.post("/api/import")
+def api_import() -> tuple[Any, int] | Any:
+    """Import an uploaded WhatsApp chat export zip into the import library."""
+    if not _import_enabled():
+        return _import_disabled_response()
+
+    upload = request.files.get("file")
+    if upload is None or not upload.filename:
+        return jsonify({"error": "Escolha um arquivo .zip exportado do WhatsApp."}), 400
+    return _run_import(upload.stream, upload.filename)
+
+
+def _import_disabled_response() -> tuple[Any, int]:
+    """Return the 403 payload used when imports are not allowed for the configured directory."""
+    return jsonify(
+        {
+            "error": "A importação está desativada para esta pasta. Inicie o visualizador com "
+            "--whatsapp-dir apontando para uma pasta vazia (ou uma biblioteca de importações existente) "
+            "para importar conversas."
+        }
+    ), 403
+
+
+def _run_import(source: Any, source_name: str | None) -> tuple[Any, int] | Any:
+    """Import a chat zip using the `me`/`timezone` form fields of the current request."""
+    try:
+        result = import_chat_zip(
+            source,
+            _get_app_config().backup_dir,
+            me=request.form.get("me"),
+            timezone_name=request.form.get("timezone"),
+            source_name=source_name,
+        )
+    except ChatImportError as error:
+        return jsonify({"error": str(error)}), 400
+    return jsonify(result.to_dict())
+
+
+def _upload_dir() -> Path:
+    """Return the directory holding partially uploaded import zips."""
+    configured = current_app.config.get("IMPORT_UPLOAD_DIR")
+    return Path(configured) if configured else Path(tempfile.gettempdir()) / "whatsapp-viewer-uploads"
+
+
+def _upload_path(upload_id: str) -> Path | None:
+    """Return the temp file for a chunked upload, or None when the id is invalid or unknown."""
+    if not UPLOAD_ID_PATTERN.fullmatch(upload_id):
+        return None
+    path = _upload_dir() / f"{upload_id}.zip"
+    return path if path.is_file() else None
+
+
+def _prune_stale_uploads(directory: Path) -> None:
+    """Delete abandoned chunked uploads older than IMPORT_UPLOAD_MAX_AGE_SECONDS."""
+    cutoff = time.time() - IMPORT_UPLOAD_MAX_AGE_SECONDS
+    for path in directory.glob("*.zip"):
+        try:
+            if path.stat().st_mtime < cutoff:
+                path.unlink()
+        except OSError:
+            continue
+
+
+@viewer.post("/api/import/uploads")
+def api_import_upload_start() -> tuple[Any, int]:
+    """Start a chunked upload so large zips fit under proxy request-size limits."""
+    if not _import_enabled():
+        return _import_disabled_response()
+    directory = _upload_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    _prune_stale_uploads(directory)
+    upload_id = uuid.uuid4().hex
+    (directory / f"{upload_id}.zip").touch()
+    return jsonify({"upload_id": upload_id, "chunk_max_bytes": IMPORT_CHUNK_MAX_BYTES}), 201
+
+
+@viewer.put("/api/import/uploads/<upload_id>")
+def api_import_upload_chunk(upload_id: str) -> tuple[Any, int] | Any:
+    """Append one chunk (raw request body) at `offset` to a chunked upload."""
+    path = _upload_path(upload_id)
+    if path is None:
+        return jsonify({"error": "Upload não encontrado. Tente importar novamente."}), 404
+    offset = _parse_int(request.args.get("offset"), -1)
+    received = path.stat().st_size
+    if offset != received:
+        return jsonify({"error": "Parte fora de ordem.", "received": received}), 409
+
+    written = 0
+    with path.open("ab") as handle:
+        while block := request.stream.read(STREAM_COPY_BYTES):
+            written += len(block)
+            if written > IMPORT_CHUNK_MAX_BYTES:
+                handle.truncate(received)
+                return jsonify({"error": "Parte do arquivo grande demais."}), 413
+            handle.write(block)
+    return jsonify({"received": received + written})
+
+
+@viewer.post("/api/import/uploads/<upload_id>/complete")
+def api_import_upload_complete(upload_id: str) -> tuple[Any, int] | Any:
+    """Import a fully uploaded zip, then delete the temp file."""
+    if not _import_enabled():
+        return _import_disabled_response()
+    path = _upload_path(upload_id)
+    if path is None:
+        return jsonify({"error": "Upload não encontrado. Tente importar novamente."}), 404
+    try:
+        return _run_import(path, request.form.get("filename") or None)
+    finally:
+        path.unlink(missing_ok=True)
+
+
+@viewer.delete("/api/import/uploads/<upload_id>")
+def api_import_upload_cancel(upload_id: str) -> tuple[Any, int]:
+    """Discard a chunked upload."""
+    path = _upload_path(upload_id)
+    if path is not None:
+        path.unlink(missing_ok=True)
+    return jsonify({}), 204
 
 
 @viewer.get("/chat/<int:chat_id>")
@@ -1271,7 +1416,7 @@ def api_chats() -> tuple[Any, int] | Any:
     """Return tab-scoped chat list and counts for sidebar rendering."""
     tab = _parse_tab(request.args.get("tab"), strict=True)
     if tab is None:
-        return jsonify({"error": "Invalid tab. Allowed values: all, groups, archived."}), 400
+        return jsonify({"error": "Aba inválida. Valores permitidos: all, groups, archived."}), 400
 
     app_config = _get_app_config()
     app_config.validate()
@@ -1303,14 +1448,14 @@ def api_messages(chat_id: int) -> tuple[Any, int] | Any:
     connection = get_db()
     chat = get_chat_by_id(connection, chat_id)
     if chat is None:
-        return jsonify({"error": "Chat not found."}), 404
+        return jsonify({"error": "Conversa não encontrada."}), 404
 
     before = request.args.get("before")
     limit = _parse_int(request.args.get("limit"), 100)
     try:
         messages, next_before = get_messages(connection, chat_id=chat_id, before=before, limit=limit)
     except ValueError:
-        return jsonify({"error": "Invalid pagination cursor."}), 400
+        return jsonify({"error": "Cursor de paginação inválido."}), 400
 
     contact_lookup_cache: dict[str, dict[str, str] | None] = {}
     sender_avatar_cache: dict[str, dict[str, Any] | None] = {}
@@ -1339,7 +1484,7 @@ def api_chat_info(chat_id: int) -> tuple[Any, int] | Any:
     connection = get_db()
     info = get_chat_info(connection, chat_id)
     if info is None:
-        return jsonify({"error": "Chat not found."}), 404
+        return jsonify({"error": "Conversa não encontrada."}), 404
     return jsonify(_serialize_chat_info_payload(info))
 
 
@@ -1348,7 +1493,7 @@ def api_direct_chat() -> tuple[Any, int] | Any:
     """Resolve a sender identifier to a direct chat, if available."""
     identifier = (request.args.get("jid") or "").strip()
     if not identifier:
-        return jsonify({"error": "Missing jid query parameter."}), 400
+        return jsonify({"error": "Parâmetro jid ausente."}), 400
 
     app_config = _get_app_config()
     app_config.validate()
@@ -1358,11 +1503,11 @@ def api_direct_chat() -> tuple[Any, int] | Any:
     candidate_ids, local_part = _build_direct_chat_candidates(identifier, contact_lookup_cache)
     chat_id = find_direct_chat_id(connection, candidate_ids, local_part)
     if chat_id is None:
-        return jsonify({"error": "Direct chat not found."}), 404
+        return jsonify({"error": "Conversa individual não encontrada."}), 404
 
     chat = get_chat_by_id(connection, chat_id)
     if chat is None:
-        return jsonify({"error": "Direct chat not found."}), 404
+        return jsonify({"error": "Conversa individual não encontrada."}), 404
 
     target_tab = "archived" if chat.is_archived else "all"
     return jsonify({"chat_id": chat.chat_id, "tab": target_tab, "chat": _serialize_chat(chat)})
@@ -1417,7 +1562,7 @@ def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run WhatsApp Local Viewer.")
     parser.add_argument(
         "--whatsapp-dir",
-        default="~/Library/Group Containers/group.net.whatsapp.WhatsApp.shared",
+        default=MACOS_WHATSAPP_DIR,
         help="Path to WhatsApp data directory (contains ChatStorage.sqlite). Defaults to the macOS app directory.",
     )
     parser.add_argument("--host", default="127.0.0.1", help="Flask host.")

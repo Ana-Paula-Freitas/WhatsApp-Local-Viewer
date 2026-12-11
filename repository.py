@@ -51,7 +51,7 @@ TAB_CHAT_QUERIES = {
     "all": """
         SELECT
             c.Z_PK AS chat_id,
-            COALESCE(NULLIF(c.ZPARTNERNAME, ''), NULLIF(c.ZCONTACTJID, ''), 'Unknown chat') AS chat_name,
+            COALESCE(NULLIF(c.ZPARTNERNAME, ''), NULLIF(c.ZCONTACTJID, ''), 'Conversa desconhecida') AS chat_name,
             c.ZCONTACTJID AS contact_jid,
             c.ZUNREADCOUNT AS unread_count,
             c.ZLASTMESSAGEDATE AS last_message_date,
@@ -109,7 +109,7 @@ TAB_CHAT_QUERIES = {
     "groups": """
         SELECT
             c.Z_PK AS chat_id,
-            COALESCE(NULLIF(c.ZPARTNERNAME, ''), NULLIF(c.ZCONTACTJID, ''), 'Unknown chat') AS chat_name,
+            COALESCE(NULLIF(c.ZPARTNERNAME, ''), NULLIF(c.ZCONTACTJID, ''), 'Conversa desconhecida') AS chat_name,
             c.ZCONTACTJID AS contact_jid,
             c.ZUNREADCOUNT AS unread_count,
             c.ZLASTMESSAGEDATE AS last_message_date,
@@ -168,7 +168,7 @@ TAB_CHAT_QUERIES = {
     "archived": """
         SELECT
             c.Z_PK AS chat_id,
-            COALESCE(NULLIF(c.ZPARTNERNAME, ''), NULLIF(c.ZCONTACTJID, ''), 'Unknown chat') AS chat_name,
+            COALESCE(NULLIF(c.ZPARTNERNAME, ''), NULLIF(c.ZCONTACTJID, ''), 'Conversa desconhecida') AS chat_name,
             c.ZCONTACTJID AS contact_jid,
             c.ZUNREADCOUNT AS unread_count,
             c.ZLASTMESSAGEDATE AS last_message_date,
@@ -229,7 +229,7 @@ TAB_CHAT_SEARCH_QUERIES = {
     "all": """
         SELECT
             c.Z_PK AS chat_id,
-            COALESCE(NULLIF(c.ZPARTNERNAME, ''), NULLIF(c.ZCONTACTJID, ''), 'Unknown chat') AS chat_name,
+            COALESCE(NULLIF(c.ZPARTNERNAME, ''), NULLIF(c.ZCONTACTJID, ''), 'Conversa desconhecida') AS chat_name,
             c.ZCONTACTJID AS contact_jid,
             c.ZUNREADCOUNT AS unread_count,
             c.ZLASTMESSAGEDATE AS last_message_date,
@@ -289,7 +289,7 @@ TAB_CHAT_SEARCH_QUERIES = {
     "groups": """
         SELECT
             c.Z_PK AS chat_id,
-            COALESCE(NULLIF(c.ZPARTNERNAME, ''), NULLIF(c.ZCONTACTJID, ''), 'Unknown chat') AS chat_name,
+            COALESCE(NULLIF(c.ZPARTNERNAME, ''), NULLIF(c.ZCONTACTJID, ''), 'Conversa desconhecida') AS chat_name,
             c.ZCONTACTJID AS contact_jid,
             c.ZUNREADCOUNT AS unread_count,
             c.ZLASTMESSAGEDATE AS last_message_date,
@@ -350,7 +350,7 @@ TAB_CHAT_SEARCH_QUERIES = {
     "archived": """
         SELECT
             c.Z_PK AS chat_id,
-            COALESCE(NULLIF(c.ZPARTNERNAME, ''), NULLIF(c.ZCONTACTJID, ''), 'Unknown chat') AS chat_name,
+            COALESCE(NULLIF(c.ZPARTNERNAME, ''), NULLIF(c.ZCONTACTJID, ''), 'Conversa desconhecida') AS chat_name,
             c.ZCONTACTJID AS contact_jid,
             c.ZUNREADCOUNT AS unread_count,
             c.ZLASTMESSAGEDATE AS last_message_date,
@@ -412,7 +412,7 @@ TAB_CHAT_SEARCH_QUERIES = {
 CHAT_BY_ID_QUERY = """
     SELECT
         c.Z_PK AS chat_id,
-        COALESCE(NULLIF(c.ZPARTNERNAME, ''), NULLIF(c.ZCONTACTJID, ''), 'Unknown chat') AS chat_name,
+        COALESCE(NULLIF(c.ZPARTNERNAME, ''), NULLIF(c.ZCONTACTJID, ''), 'Conversa desconhecida') AS chat_name,
         c.ZCONTACTJID AS contact_jid,
         c.ZUNREADCOUNT AS unread_count,
         c.ZLASTMESSAGEDATE AS last_message_date,
@@ -715,18 +715,18 @@ LATEST_CHAT_PREVIEW_QUERY = """
     SELECT
         m.ZMESSAGEDATE AS message_date,
         CASE
-            WHEN COALESCE(m.ZMESSAGETYPE, 0) = 59 THEN 'This message was deleted.'
+            WHEN COALESCE(m.ZMESSAGETYPE, 0) = 59 THEN 'Esta mensagem foi apagada.'
             WHEN COALESCE(m.ZMESSAGETYPE, 0) = 14 THEN
                 CASE
-                    WHEN COALESCE(m.ZISFROMME, 0) = 0 THEN 'Missed voice call'
-                    ELSE 'Voice call'
+                    WHEN COALESCE(m.ZISFROMME, 0) = 0 THEN 'Chamada de voz perdida'
+                    ELSE 'Chamada de voz'
                 END
-            WHEN COALESCE(m.ZMESSAGETYPE, 0) = 46 THEN 'Poll'
+            WHEN COALESCE(m.ZMESSAGETYPE, 0) = 46 THEN 'Enquete'
             WHEN COALESCE(m.ZTEXT, '') <> '' THEN COALESCE(m.ZTEXT, '')
             WHEN COALESCE(m.ZMESSAGETYPE, 0) = 4
                  OR UPPER(COALESCE(mi.ZVCARDSTRING, '')) LIKE '%BEGIN:VCARD%'
-                 OR UPPER(COALESCE(m.ZTEXT, '')) LIKE '%BEGIN:VCARD%' THEN 'Contact card'
-            WHEN COALESCE(mi.ZMEDIALOCALPATH, '') <> '' THEN 'Media'
+                 OR UPPER(COALESCE(m.ZTEXT, '')) LIKE '%BEGIN:VCARD%' THEN 'Cartão de contato'
+            WHEN COALESCE(mi.ZMEDIALOCALPATH, '') <> '' THEN 'Mídia'
             ELSE ''
         END AS preview_text
     FROM ZWAMESSAGE m
@@ -984,7 +984,7 @@ def _chat_sort_key(chat: ChatSummary) -> tuple[int, int, float, int]:
 
 def _to_chat_summary(row: sqlite3.Row) -> ChatSummary:
     """Convert a SQL chat row into `ChatSummary`."""
-    raw_name = row["chat_name"] or row["contact_jid"] or "Unknown chat"
+    raw_name = row["chat_name"] or row["contact_jid"] or "Conversa desconhecida"
     contact_jid = row["contact_jid"] or ""
     last_message_text = row["last_message_text"] or ""
     unread_count = max(0, int(row["unread_count"] or 0))
@@ -1117,7 +1117,7 @@ def find_direct_chat_id(
 def _resolve_sender_name(row: sqlite3.Row, prefix: str = "") -> str:
     """Resolve sender display name from group/direct message row fields."""
     if bool(row[f"{prefix}is_from_me"] or 0):
-        return "You"
+        return "Você"
 
     group_member_jid = str(row[f"{prefix}group_member_jid"] or "").strip()
     has_group_sender = bool(
@@ -1144,7 +1144,7 @@ def _resolve_sender_name(row: sqlite3.Row, prefix: str = "") -> str:
 
     if row[f"{prefix}from_jid"]:
         return _jid_to_label(str(row[f"{prefix}from_jid"]))
-    return "Unknown"
+    return "Desconhecido"
 
 
 def get_messages(
@@ -1263,7 +1263,7 @@ def get_chat_info(connection: sqlite3.Connection, chat_id: int) -> dict[str, Any
             or member["first_name"]
             or member["push_name"]
             or _jid_to_label(str(member["member_jid"] or ""))
-            or "Unknown"
+            or "Desconhecido"
         )
         members.append(
             {

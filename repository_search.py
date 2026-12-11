@@ -274,12 +274,12 @@ def _to_message_search_result(row: sqlite3.Row) -> MessageSearchResult:
     """Convert a message search SQL row into a serializable result."""
     contact_jid = str(row["contact_jid"] or "")
     is_group = contact_jid.endswith("@g.us")
-    sender_name = "You" if bool(row["is_from_me"] or 0) else str(row["sender_name"] or "")
+    sender_name = "Você" if bool(row["is_from_me"] or 0) else str(row["sender_name"] or "")
     if not is_group and not bool(row["is_from_me"] or 0):
         sender_name = ""
     return MessageSearchResult(
         chat_id=int(row["chat_id"]),
-        chat_name=str(row["chat_name"] or contact_jid or "Unknown chat"),
+        chat_name=str(row["chat_name"] or contact_jid or "Conversa desconhecida"),
         contact_jid=contact_jid,
         message_id=int(row["message_id"]),
         message_date=coredata_to_datetime(row["message_date"]),
@@ -319,7 +319,7 @@ def message_search_results(
         WITH matched_messages AS (
         SELECT
             c.Z_PK AS chat_id,
-            COALESCE(NULLIF(c.ZPARTNERNAME, ''), NULLIF(c.ZCONTACTJID, ''), 'Unknown chat') AS chat_name,
+            COALESCE(NULLIF(c.ZPARTNERNAME, ''), NULLIF(c.ZCONTACTJID, ''), 'Conversa desconhecida') AS chat_name,
             c.ZCONTACTJID AS contact_jid,
             m.Z_PK AS message_id,
             m.ZMESSAGEDATE AS message_date,

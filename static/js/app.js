@@ -23,6 +23,7 @@
     messageRequestToken: 0,
   };
 
+  const UI_LOCALE = "pt-BR";
   const SIDEBAR_WIDTH_KEY = "whatsapp_viewer_sidebar_width";
   const THEME_STORAGE_KEY = "whatsapp_viewer_theme";
 
@@ -151,7 +152,7 @@
     if (Number.isNaN(date.getTime())) {
       return "";
     }
-    return date.toLocaleString([], {
+    return date.toLocaleString(UI_LOCALE, {
       year: "numeric",
       month: "numeric",
       day: "numeric",
@@ -173,16 +174,47 @@
     const startOfDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
     const dayDifference = Math.round((startOfToday.getTime() - startOfDate.getTime()) / 86400000);
     if (dayDifference <= 0) {
-      return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      return date.toLocaleTimeString(UI_LOCALE, { hour: "numeric", minute: "2-digit" });
     }
     if (dayDifference === 1) {
-      return "Yesterday";
+      return "Ontem";
     }
     if (dayDifference < 7) {
-      return date.toLocaleDateString([], { weekday: "long" });
+      return date.toLocaleDateString(UI_LOCALE, { weekday: "long" });
     }
-    return date.toLocaleDateString([], { year: "2-digit", month: "numeric", day: "numeric" });
+    return date.toLocaleDateString(UI_LOCALE, { year: "2-digit", month: "2-digit", day: "2-digit" });
   };
+
+  const dayKey = (value) => {
+    const date = value ? new Date(value) : null;
+    if (!date || Number.isNaN(date.getTime())) {
+      return "";
+    }
+    return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+  };
+
+  const formatDayLabel = (value) => {
+    const date = new Date(value);
+    const today = new Date();
+    const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const startOfDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    const dayDifference = Math.round((startOfToday.getTime() - startOfDate.getTime()) / 86400000);
+    if (dayDifference === 0) {
+      return "Hoje";
+    }
+    if (dayDifference === 1) {
+      return "Ontem";
+    }
+    if (dayDifference > 1 && dayDifference < 7) {
+      const weekday = date.toLocaleDateString(UI_LOCALE, { weekday: "long" });
+      return weekday.charAt(0).toUpperCase() + weekday.slice(1);
+    }
+    return date.toLocaleDateString(UI_LOCALE, { day: "2-digit", month: "2-digit", year: "numeric" });
+  };
+
+  const renderDaySeparator = (value) => `
+    <div class="day-separator"><span>${escapeHtml(formatDayLabel(value))}</span></div>
+  `;
 
   const initialsFromName = (name) => {
     const cleaned = (name || "")
@@ -217,7 +249,7 @@
   };
 
   const avatarMarkup = (chat, sizeClass) => {
-    const label = chat.chat_name || chat.contact_jid || "Unknown";
+    const label = chat.chat_name || chat.contact_jid || "Desconhecido";
     if (chat.avatar && chat.avatar.available && chat.avatar.kind === "image") {
       return `<span class="avatar ${sizeClass}"><img src="${escapeHtml(chat.avatar.url)}" alt="${escapeHtml(label)}"></span>`;
     }
@@ -227,7 +259,7 @@
   };
 
   const memberAvatarMarkup = (member, sizeClass) => {
-    const label = member.name || member.jid || "Unknown";
+    const label = member.name || member.jid || "Desconhecido";
     if (member.avatar && member.avatar.available && member.avatar.kind === "image") {
       return `<span class="avatar ${sizeClass}"><img src="${escapeHtml(member.avatar.url)}" alt="${escapeHtml(label)}"></span>`;
     }
@@ -280,7 +312,7 @@
   };
 
   const renderAvatarNode = (targetNode, chat, fallbackLabel) => {
-    const label = fallbackLabel || chat.chat_name || chat.contact_jid || "Unknown";
+    const label = fallbackLabel || chat.chat_name || chat.contact_jid || "Desconhecido";
     if (chat.avatar && chat.avatar.available && chat.avatar.kind === "image") {
       targetNode.innerHTML = `<img src="${escapeHtml(chat.avatar.url)}" alt="${escapeHtml(label)}">`;
       targetNode.style.background = "transparent";
@@ -317,7 +349,7 @@
     }
     const nextTheme = themeName === "dark" ? "light" : "dark";
     themeToggleButton.dataset.nextTheme = nextTheme;
-    const label = `Switch to ${nextTheme} mode`;
+    const label = nextTheme === "dark" ? "Mudar para o modo escuro" : "Mudar para o modo claro";
     themeToggleButton.setAttribute("aria-label", label);
     themeToggleButton.title = label;
   };
@@ -370,7 +402,7 @@
 
   const renderChats = () => {
     if (!state.chats.length && !state.messageResults.length) {
-      chatListNode.innerHTML = '<li class="empty-state">No chats found.</li>';
+      chatListNode.innerHTML = '<li class="empty-state">Nenhuma conversa encontrada.</li>';
       return;
     }
 
@@ -378,7 +410,7 @@
       const isSelected = chat.chat_id === state.selectedChatId;
       const badge = chat.unread_count > 0 ? `<span class="unread-badge">${chat.unread_count}</span>` : "";
       const pin = chat.is_pinned
-        ? '<span class="pin-indicator" role="img" aria-label="Pinned chat" title="Pinned chat"></span>'
+        ? '<span class="pin-indicator" role="img" aria-label="Conversa fixada" title="Conversa fixada"></span>'
         : "";
       return `
           <li class="chat-row ${isSelected ? "is-selected" : ""}" data-chat-id="${chat.chat_id}">
@@ -424,15 +456,15 @@
     const chatRows = state.chats.map(renderChatRow).join("");
     const messageRows = state.messageResults.map(renderMessageResultRow).join("");
     const resultRows = state.query
-      ? `${messageRows ? '<li class="search-section-title">Messages</li>' : ""}${messageRows}${
-          chatRows ? '<li class="search-section-title">Chats</li>' : ""
+      ? `${messageRows ? '<li class="search-section-title">Mensagens</li>' : ""}${messageRows}${
+          chatRows ? '<li class="search-section-title">Conversas</li>' : ""
         }${chatRows}`
       : chatRows;
 
     const loadingRow = state.loadingChats
-      ? '<li class="empty-state">Loading more chats...</li>'
+      ? '<li class="empty-state">Carregando mais conversas...</li>'
       : state.hasMoreChats
-        ? '<li class="empty-state">Scroll to load more</li>'
+        ? '<li class="empty-state">Role para carregar mais</li>'
         : "";
     chatListNode.innerHTML = `${resultRows}${loadingRow}`;
   };
@@ -444,7 +476,7 @@
     if (!media.available) {
       return `<div class="media"><a href="${escapeHtml(media.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(
         media.file_name
-      )} (missing)</a></div>`;
+      )} (indisponível)</a></div>`;
     }
     if (media.kind === "image") {
       const viewerUrl = mediaHd && mediaHd.available ? mediaHd.url : media.url;
@@ -460,7 +492,7 @@
       `;
     }
     if (media.kind === "video") {
-      return `<div class="media"><video controls src="${escapeHtml(media.url)}"></video></div>`;
+      return `<div class="media"><video class="message-video" controls preload="metadata" src="${escapeHtml(media.url)}"></video></div>`;
     }
     if (media.kind === "audio") {
       return `<div class="media"><audio controls src="${escapeHtml(media.url)}"></audio></div>`;
@@ -474,7 +506,7 @@
     if (!vcard) {
       return "";
     }
-    const name = escapeHtml(vcard.name || "Contact");
+    const name = escapeHtml(vcard.name || "Contato");
     const title = vcard.title ? `<div class="vcard-subtitle">${escapeHtml(vcard.title)}</div>` : "";
     const organization = vcard.organization ? `<div class="vcard-subtitle">${escapeHtml(vcard.organization)}</div>` : "";
     const numbers = (vcard.numbers || [])
@@ -488,7 +520,7 @@
       .join("");
     return `
       <div class="vcard-message">
-        <div class="vcard-label">Contact card</div>
+        <div class="vcard-label">Cartão de contato</div>
         <div class="vcard-name">${name}</div>
         ${title}
         ${organization}
@@ -502,7 +534,7 @@
     if (!callEvent) {
       return "";
     }
-    const label = escapeHtml(callEvent.label || "Voice call");
+    const label = escapeHtml(callEvent.label || "Chamada de voz");
     return `<div class="message-placeholder is-call">${label}</div>`;
   };
 
@@ -510,15 +542,15 @@
     if (!pollEvent) {
       return "";
     }
-    const title = escapeHtml(pollEvent.title || "Poll");
-    return `<div class="message-placeholder is-poll">Poll: ${title}</div>`;
+    const title = escapeHtml(pollEvent.title || "Enquete");
+    return `<div class="message-placeholder is-poll">Enquete: ${title}</div>`;
   };
 
   const renderReplyPreview = (replyTo) => {
     if (!replyTo) {
       return "";
     }
-    const senderName = escapeHtml(replyTo.sender_name || "Unknown");
+    const senderName = escapeHtml(replyTo.sender_name || "Desconhecido");
     const senderJid = String(replyTo.sender_jid || "").trim();
     const senderNameMarkup =
       senderJid && !replyTo.is_from_me
@@ -527,7 +559,7 @@
     const rawReplyText = String(replyTo.text || "").trim();
     const replyText = rawReplyText
       ? formatMessageText(replyTo.text, replyTo.mentions || [])
-      : '<span class="reply-text-muted">Message</span>';
+      : '<span class="reply-text-muted">Mensagem</span>';
     const sourceUrl = String(replyTo.source_url || "").trim();
     const hasDistinctSourceUrl = sourceUrl && (!rawReplyText || !rawReplyText.includes(sourceUrl));
     const sourceUrlMarkup = sourceUrl
@@ -547,25 +579,31 @@
     `;
   };
 
+  const renderSystemMessage = (message) => `
+    <div class="message-row system">
+      <div class="system-notice">${escapeHtml(message.text)}</div>
+    </div>
+  `;
+
   const placeholderForMessage = (message) => {
     if (message.text || message.media || message.vcard || message.call_event || message.poll_event) {
       return "";
     }
     if (message.message_type === 59) {
-      return '<div class="message-placeholder is-deleted">This message was deleted.</div>';
+      return '<div class="message-placeholder is-deleted">Esta mensagem foi apagada.</div>';
     }
     if (message.message_type === 14) {
-      return '<div class="message-placeholder is-call">Voice call</div>';
+      return '<div class="message-placeholder is-call">Chamada de voz</div>';
     }
     if (message.message_type === 46) {
-      return '<div class="message-placeholder is-poll">Poll</div>';
+      return '<div class="message-placeholder is-poll">Enquete</div>';
     }
-    return '<div class="message-placeholder">Unsupported message.</div>';
+    return '<div class="message-placeholder">Mensagem não suportada.</div>';
   };
 
   const renderMessages = () => {
     const chat = selectedChat();
-    chatTitleNode.textContent = chat ? chat.chat_name : "Select a chat";
+    chatTitleNode.textContent = chat ? chat.chat_name : "Selecione uma conversa";
     if (chat && chatHeaderAvatarNode) {
       renderAvatarNode(chatHeaderAvatarNode, chat, chat.chat_name);
     } else if (chatHeaderAvatarNode) {
@@ -574,15 +612,31 @@
     }
 
     if (!state.messages.length) {
-      messagesNode.innerHTML = '<div class="empty-state">No messages to display.</div>';
+      messagesNode.innerHTML = '<div class="empty-state">Nenhuma mensagem para exibir.</div>';
       return;
     }
 
     const rows = [...state.messages].reverse();
+    let previousDay = null;
+    let previousSenderKey = null;
     messagesNode.innerHTML = rows
       .map((message) => {
+        const currentDay = dayKey(message.message_date);
+        const separator = currentDay && currentDay !== previousDay ? renderDaySeparator(message.message_date) : "";
+        if (currentDay) {
+          previousDay = currentDay;
+        }
+        if (message.message_type === 10 && message.text && !message.media) {
+          previousSenderKey = null;
+          return separator + renderSystemMessage(message);
+        }
+        // Consecutive messages from the same sender form one group, like in WhatsApp:
+        // only the first bubble gets the tail, sender name and avatar.
+        const groupKey = message.is_from_me ? "me" : `in:${message.sender_key || message.sender_jid || message.sender_name || ""}`;
+        const isFirstInGroup = Boolean(separator) || groupKey !== previousSenderKey;
+        previousSenderKey = groupKey;
         const directionClass = message.is_from_me ? "outgoing" : "incoming";
-        const sender = message.sender_name || (chat ? chat.chat_name : "Unknown");
+        const sender = message.sender_name || (chat ? chat.chat_name : "Desconhecido");
         const senderKey = String(message.sender_key || sender || "");
         const senderJid = String(message.sender_jid || "");
         const canOpenDirect =
@@ -596,14 +650,17 @@
               sender
             )}</button>`
           : `<div class="sender"${senderStyle}>${escapeHtml(sender)}</div>`;
-        const showSenderAvatar = Boolean(chat && chat.is_group && !message.is_from_me);
-        const senderAvatarMarkupHtml = showSenderAvatar
-          ? canOpenDirect
+        const isGroupIncoming = Boolean(chat && chat.is_group && !message.is_from_me);
+        const showSenderAvatar = isGroupIncoming && isFirstInGroup;
+        const senderAvatarMarkupHtml = !isGroupIncoming
+          ? ""
+          : !showSenderAvatar
+          ? '<span class="message-sender-avatar is-spacer" aria-hidden="true"></span>'
+          : canOpenDirect
             ? `<button type="button" class="message-sender-avatar is-clickable" data-sender-jid="${escapeHtml(
                 senderJid
-              )}" aria-label="${escapeHtml(`Open chat with ${sender}`)}">${senderAvatarMarkup(message, sender)}</button>`
-            : `<span class="message-sender-avatar">${senderAvatarMarkup(message, sender)}</span>`
-          : "";
+              )}" aria-label="${escapeHtml(`Abrir conversa com ${sender}`)}">${senderAvatarMarkup(message, sender)}</button>`
+            : `<span class="message-sender-avatar">${senderAvatarMarkup(message, sender)}</span>`;
         const text = message.text
           ? `<div class="message-text">${formatMessageText(message.text, message.mentions || [])}</div>`
           : "";
@@ -613,12 +670,22 @@
         const callEvent = renderCallEvent(message.call_event);
         const pollEvent = renderPollEvent(message.poll_event);
         const placeholder = placeholderForMessage(message);
+        const textIsLast = Boolean((text || placeholder) && !media && !vcard && !callEvent && !pollEvent);
+        const rowClasses = [
+          "message-row",
+          directionClass,
+          isGroupIncoming ? "has-avatar" : "",
+          isFirstInGroup ? "is-first" : "",
+        ].join(" ");
+        const bubbleClasses = ["message", directionClass, isFirstInGroup ? "has-tail" : "", textIsLast ? "meta-inline" : ""].join(
+          " "
+        );
 
-        return `
-          <div class="message-row ${directionClass} ${showSenderAvatar ? "has-avatar" : ""}">
+        return `${separator}
+          <div class="${rowClasses}">
             ${senderAvatarMarkupHtml}
-            <article class="message ${directionClass}">
-              ${senderMarkup}
+            <article class="${bubbleClasses}">
+              ${isGroupIncoming && isFirstInGroup ? senderMarkup : ""}
               ${reply}
               ${text}
               ${media}
@@ -830,7 +897,7 @@
 
   const openImageViewer = (imageUrl, imageName) => {
     imageViewerImage.src = imageUrl;
-    imageViewerImage.alt = imageName || "Message image";
+    imageViewerImage.alt = imageName || "Imagem da mensagem";
     imageViewerCaption.textContent = imageName || "";
     imageViewerModal.classList.remove("hidden");
     imageViewerModal.setAttribute("aria-hidden", "false");
@@ -847,19 +914,19 @@
   };
 
   const renderInfoModal = (info) => {
-    infoTitle.textContent = info.chat_name || "Chat";
-    infoTagline.textContent = info.is_group ? "Group chat" : "Direct chat";
+    infoTitle.textContent = info.chat_name || "Conversa";
+    infoTagline.textContent = info.is_group ? "Conversa em grupo" : "Conversa individual";
     const numberText = info.is_group ? "" : info.contact_number || "";
     infoNumber.textContent = numberText;
     infoNumber.classList.toggle("hidden", !numberText);
-    infoType.textContent = info.is_group ? "Group" : "Direct";
+    infoType.textContent = info.is_group ? "Grupo" : "Individual";
     infoUnread.textContent = String(info.unread_count || 0);
-    infoArchived.textContent = info.is_archived ? "Yes" : "No";
-    infoMuted.textContent = info.muted_until ? formatDate(info.muted_until) : "Not muted";
+    infoArchived.textContent = info.is_archived ? "Sim" : "Não";
+    infoMuted.textContent = info.muted_until ? formatDate(info.muted_until) : "Não silenciada";
     const infoModalContent = infoModal.querySelector(".info-modal-content");
     infoModalContent?.classList.toggle("is-direct", !info.is_group);
 
-    const titleForAvatar = info.chat_name || info.contact_jid || "Chat";
+    const titleForAvatar = info.chat_name || info.contact_jid || "Conversa";
     renderAvatarNode(infoAvatar, info, titleForAvatar);
 
     if (!info.group) {
@@ -873,10 +940,10 @@
 
     groupInfoNav.classList.remove("hidden");
     groupSection.classList.remove("hidden");
-    groupCreator.textContent = info.group.creator_jid || "Unknown";
-    groupOwner.textContent = info.group.owner_jid || "Unknown";
+    groupCreator.textContent = info.group.creator_jid || "Desconhecido";
+    groupOwner.textContent = info.group.owner_jid || "Desconhecido";
     groupMemberCount.textContent = String(info.group.member_count || 0);
-    groupMemberCountSummary.textContent = `${String(info.group.member_count || 0)} members`;
+    groupMemberCountSummary.textContent = `${String(info.group.member_count || 0)} membros`;
     groupMembers.innerHTML = (info.group.members || [])
       .map((member) => {
         const admin = member.is_admin ? "Admin" : "";
@@ -886,7 +953,7 @@
             <div class="group-member-main">
               ${memberAvatarMarkup(member, "avatar-sm")}
               <div>
-                <div class="group-member-name">${escapeHtml(member.name || "Unknown")}</div>
+                <div class="group-member-name">${escapeHtml(member.name || "Desconhecido")}</div>
                 ${phone ? `<div class="member-phone">${escapeHtml(phone)}</div>` : ""}
               </div>
             </div>
@@ -1070,7 +1137,110 @@
     }, 220);
   });
 
+  const setupImportDialog = () => {
+    const importButton = document.getElementById("import-button");
+    const importDialog = document.getElementById("import-dialog");
+    const importForm = document.getElementById("import-form");
+    if (!importButton || !importDialog || !importForm) {
+      return;
+    }
+    const statusNode = document.getElementById("import-status");
+    const submitButton = document.getElementById("import-submit");
+    const cancelButton = document.getElementById("import-cancel");
+    const meInput = document.getElementById("import-me");
+    const ME_STORAGE_KEY = "whatsapp_viewer_import_me";
+    const IMPORT_CHUNK_BYTES = 8 * 1024 * 1024;
+
+    const setStatus = (text, isError = false) => {
+      statusNode.textContent = text;
+      statusNode.classList.toggle("is-error", isError);
+    };
+
+    importButton.addEventListener("click", () => {
+      setStatus("");
+      try {
+        meInput.value = meInput.value || window.localStorage.getItem(ME_STORAGE_KEY) || "";
+      } catch (_error) {
+        // localStorage can be unavailable; the field simply starts empty.
+      }
+      importDialog.showModal();
+    });
+    cancelButton.addEventListener("click", () => importDialog.close());
+
+    importForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const formData = new FormData(importForm);
+      const file = formData.get("file");
+      if (!(file instanceof File) || !file.name) {
+        setStatus("Escolha um arquivo .zip exportado do WhatsApp.", true);
+        return;
+      }
+      submitButton.disabled = true;
+      let uploadId = null;
+      try {
+        const failure = async (response) => {
+          const body = await response.json().catch(() => ({}));
+          return new Error(body.error || `Falha na importação (HTTP ${response.status}).`);
+        };
+
+        // Send the zip in chunks: proxies such as Codespaces port forwarding reject large request bodies (HTTP 413).
+        const startResponse = await fetch("/api/import/uploads", { method: "POST" });
+        if (!startResponse.ok) {
+          throw await failure(startResponse);
+        }
+        const start = await startResponse.json();
+        uploadId = start.upload_id;
+        const chunkSize = Math.min(IMPORT_CHUNK_BYTES, start.chunk_max_bytes || IMPORT_CHUNK_BYTES);
+        for (let offset = 0; offset < file.size; offset += chunkSize) {
+          setStatus(`Enviando… ${Math.floor((offset / file.size) * 100)}%`);
+          const chunkResponse = await fetch(`/api/import/uploads/${uploadId}?offset=${offset}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: file.slice(offset, offset + chunkSize),
+          });
+          if (!chunkResponse.ok) {
+            throw await failure(chunkResponse);
+          }
+        }
+
+        setStatus("Importando…");
+        const completeData = new FormData();
+        completeData.set("filename", file.name);
+        completeData.set("me", meInput.value.trim());
+        completeData.set("timezone", Intl.DateTimeFormat().resolvedOptions().timeZone || "");
+        const response = await fetch(`/api/import/uploads/${uploadId}/complete`, {
+          method: "POST",
+          body: completeData,
+        });
+        uploadId = null; // The server deletes the upload once it tries to import it.
+        if (!response.ok) {
+          throw await failure(response);
+        }
+        const payload = await response.json();
+        try {
+          window.localStorage.setItem(ME_STORAGE_KEY, meInput.value.trim());
+        } catch (_error) {
+          // Ignore storage failures.
+        }
+        setStatus(`${payload.message_count} mensagens importadas de “${payload.chat_name}”.`);
+        const params = new URLSearchParams({ tab: payload.is_group ? "groups" : "all", chat: String(payload.chat_id) });
+        window.location.assign(`/?${params.toString()}`);
+      } catch (error) {
+        const message = error instanceof TypeError
+          ? "Falha na importação. Verifique se o visualizador ainda está em execução."
+          : error.message;
+        setStatus(message, true);
+        if (uploadId) {
+          fetch(`/api/import/uploads/${uploadId}`, { method: "DELETE" }).catch(() => {});
+        }
+      } finally {
+        submitButton.disabled = false;
+      }
+    });
+  };
+
   setupThemeControls();
+  setupImportDialog();
   setupResizer();
   setTabCounts();
   syncTabUI();
