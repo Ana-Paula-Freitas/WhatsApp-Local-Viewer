@@ -496,7 +496,7 @@
       .map((height) => `<span class="voice-bar" style="height:${height}%"></span>`)
       .join("");
     return `
-      <div class="media voice-note">
+      <div class="media voice-note" data-audio-probe="${escapeHtml(media.url)}">
         <button type="button" class="voice-play" aria-label="Reproduzir áudio"></button>
         <div class="voice-body">
           <div class="voice-wave" role="slider" tabindex="0" aria-label="Posição do áudio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -509,7 +509,7 @@
           </div>
         </div>
         <span class="voice-mic" aria-hidden="true"></span>
-        <audio preload="metadata" src="${escapeHtml(media.url)}"></audio>
+        <audio preload="none" data-src="${escapeHtml(media.url)}"></audio>
       </div>
     `;
   };
@@ -695,13 +695,165 @@
     });
   };
 
+  // Video posters and voice-note durations come from ONE reused, detached media element, one file at a time.
+  // Browsers cap live media players (Chrome: ~75), so tiles never hold a <video> of their own.
+  const mediaProbeJobs = new Map();
+  const mediaProbeQueue = [];
+  let mediaProbeElement = null;
+  let mediaProbeBusy = false;
+
+  const waitForMediaEvent = (element, eventName, timeoutMs = 10000) =>
+    new Promise((resolve, reject) => {
+      const cleanup = () => {
+        window.clearTimeout(timer);
+        element.removeEventListener(eventName, onDone);
+        element.removeEventListener("error", onError);
+      };
+      const onDone = () => {
+        cleanup();
+        resolve();
+      };
+      const onError = () => {
+        cleanup();
+        reject(new Error("media error"));
+      };
+      const timer = window.setTimeout(onError, timeoutMs);
+      element.addEventListener(eventName, onDone);
+      element.addEventListener("error", onError);
+    });
+
+  const captureVideoPoster = (video) =>
+    new Promise((resolve) => {
+      if (!video.videoWidth || !video.videoHeight) {
+        resolve(null);
+        return;
+      }
+      const scale = Math.min(1, 480 / Math.max(video.videoWidth, video.videoHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+      canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+      try {
+        canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((blob) => resolve(blob ? URL.createObjectURL(blob) : null), "image/jpeg", 0.8);
+      } catch {
+        resolve(null);
+      }
+    });
+
+  const runMediaProbe = async ({ url, kind }) => {
+    if (!mediaProbeElement) {
+      mediaProbeElement = document.createElement("video");
+      mediaProbeElement.muted = true;
+      mediaProbeElement.playsInline = true;
+    }
+    const element = mediaProbeElement;
+    element.preload = kind === "video" ? "auto" : "metadata";
+    const loaded = waitForMediaEvent(element, "loadedmetadata");
+    element.src = url;
+    try {
+      await loaded;
+      const duration = Number.isFinite(element.duration) ? element.duration : null;
+      if (kind !== "video") {
+        return { duration };
+      }
+      const seeked = waitForMediaEvent(element, "seeked");
+      element.currentTime = duration ? Math.min(0.1, duration / 2) : 0;
+      await seeked;
+      return { duration, posterUrl: await captureVideoPoster(element) };
+    } catch {
+      return null;
+    } finally {
+      element.removeAttribute("src");
+      element.load();
+    }
+  };
+
+  const pumpMediaProbes = async () => {
+    if (mediaProbeBusy) {
+      return;
+    }
+    mediaProbeBusy = true;
+    while (mediaProbeQueue.length) {
+      const job = mediaProbeQueue.shift();
+      job.resolve(await runMediaProbe(job));
+    }
+    mediaProbeBusy = false;
+  };
+
+  const probeMedia = (url, kind) => {
+    const key = `${kind}:${url}`;
+    if (!mediaProbeJobs.has(key)) {
+      mediaProbeJobs.set(
+        key,
+        new Promise((resolve) => {
+          mediaProbeQueue.push({ url, kind, resolve });
+          pumpMediaProbes();
+        })
+      );
+    }
+    return mediaProbeJobs.get(key);
+  };
+
+  const fillMediaProbe = async (node) => {
+    if (node.dataset.videoPoster) {
+      const result = await probeMedia(node.dataset.videoPoster, "video");
+      if (!node.isConnected) {
+        return;
+      }
+      if (result?.posterUrl) {
+        node.innerHTML = `<img src="${escapeHtml(result.posterUrl)}" alt="">`;
+        node.classList.add("is-ready");
+      } else {
+        node.classList.add("is-failed");
+      }
+      return;
+    }
+    const result = await probeMedia(node.dataset.audioProbe, "audio");
+    if (node.isConnected && result?.duration) {
+      node.dataset.duration = String(result.duration);
+      node.classList.add("is-ready");
+      updateVoiceNote(node);
+    } else {
+      node.classList.add("is-failed");
+    }
+  };
+
+  const mediaProbeObserver =
+    "IntersectionObserver" in window
+      ? new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                mediaProbeObserver.unobserve(entry.target);
+                fillMediaProbe(entry.target);
+              }
+            });
+          },
+          { rootMargin: "300px" }
+        )
+      : null;
+
+  const attachMediaProbes = (root) => {
+    root
+      .querySelectorAll(
+        "[data-video-poster]:not(.is-ready):not(.is-failed), [data-audio-probe]:not(.is-ready):not(.is-failed)"
+      )
+      .forEach((node) => {
+        if (mediaProbeObserver) {
+          mediaProbeObserver.observe(node);
+        } else {
+          fillMediaProbe(node);
+        }
+      });
+  };
+
   const isVisualMedia = (media) => Boolean(media && media.available && (media.kind === "image" || media.kind === "video"));
 
   // Photo/video thumbnail inside a bubble; clicking opens the full-screen viewer.
   const renderVisualTile = (messageId, media, overlay = "") => {
     const preview =
       media.kind === "video"
-        ? `<video class="media-visual-img" src="${escapeHtml(media.url)}#t=0.1" preload="metadata" muted playsinline></video>
+        ? `<span class="media-visual-img video-poster" data-video-poster="${escapeHtml(media.url)}"></span>
            <span class="media-play" aria-hidden="true"></span>`
         : `<img class="media-visual-img" src="${escapeHtml(media.url)}" alt="${escapeHtml(media.file_name || "")}" loading="lazy">`;
     const label = media.kind === "video" ? "Abrir vídeo" : "Abrir foto";
@@ -1044,16 +1196,19 @@
   const withAudioResumed = (render) => {
     const playingAudio = [...messagesNode.querySelectorAll(".voice-note audio")].find((audio) => !audio.paused);
     const resume = playingAudio
-      ? { src: playingAudio.getAttribute("src"), time: playingAudio.currentTime, rate: playingAudio.playbackRate }
+      ? { src: playingAudio.dataset.src, time: playingAudio.currentTime, rate: playingAudio.playbackRate }
       : null;
     render();
     if (!resume) {
       return;
     }
     const audio = [...messagesNode.querySelectorAll(".voice-note audio")].find(
-      (node) => node.getAttribute("src") === resume.src && node.paused
+      (node) => node.dataset.src === resume.src && node.paused
     );
     if (audio && audio !== playingAudio) {
+      playingAudio.pause();
+      releaseAudio(playingAudio);
+      ensureAudioSource(audio);
       audio.currentTime = resume.time;
       audio.playbackRate = resume.rate;
       audio.play().catch(() => {});
@@ -1062,6 +1217,7 @@
 
   const afterMessagesRendered = () => {
     attachPdfPreviews(messagesNode);
+    attachMediaProbes(messagesNode);
     applyChatSearchHighlights();
     window.requestAnimationFrame(syncScrollBottomButton);
   };
@@ -1752,7 +1908,7 @@
       const preview = !media.available
         ? `<span class="media-tile-missing">${escapeHtml(media.file_name || "Indisponível")}</span>`
         : media.kind === "video"
-          ? `<video src="${escapeHtml(media.url)}" preload="metadata" muted playsinline></video><span class="media-tile-play" aria-hidden="true">▶</span>`
+          ? `<span class="video-poster" data-video-poster="${escapeHtml(media.url)}"></span><span class="media-tile-play" aria-hidden="true">▶</span>`
           : `<img src="${escapeHtml(media.url)}" alt="${escapeHtml(media.file_name || "")}" loading="lazy">`;
       tiles += `<button type="button" class="media-tile" data-media-index="${index}" ${media.available ? "" : "disabled"}>${preview}</button>`;
     });
@@ -1817,6 +1973,7 @@
     }
     mediaPanelBody.innerHTML = mediaPanelState.kind === "media" ? renderMediaGrid() : `<div class="media-list">${renderMediaList()}</div>`;
     attachPdfPreviews(mediaPanelBody);
+    attachMediaProbes(mediaPanelBody);
   };
 
   const loadMediaPage = async ({ reset }) => {
@@ -2048,9 +2205,32 @@
 
   const voiceNoteOf = (node) => (node instanceof Element ? node.closest(".voice-note") : null);
 
+  // A voice note only becomes a media player while it is being listened to.
+  const ensureAudioSource = (audio) => {
+    if (!audio.getAttribute("src") && audio.dataset.src) {
+      audio.preload = "auto";
+      audio.src = audio.dataset.src;
+    }
+  };
+
+  const releaseAudio = (audio) => {
+    if (audio.getAttribute("src")) {
+      audio.removeAttribute("src");
+      audio.load();
+    }
+  };
+
+  const voiceDuration = (note, audio) => {
+    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      return audio.duration;
+    }
+    const known = Number(note.dataset.duration);
+    return Number.isFinite(known) && known > 0 ? known : 0;
+  };
+
   const updateVoiceNote = (note) => {
     const audio = note.querySelector("audio");
-    const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+    const duration = voiceDuration(note, audio);
     const progress = duration ? Math.min(1, audio.currentTime / duration) : 0;
     const playedBars = Math.round(progress * VOICE_BAR_COUNT);
     note.querySelectorAll(".voice-bar").forEach((bar, index) => bar.classList.toggle("is-played", index < playedBars));
@@ -2074,11 +2254,14 @@
         if (!note) {
           return;
         }
+        if (eventName === "loadedmetadata" && Number.isFinite(event.target.duration)) {
+          note.dataset.duration = String(event.target.duration);
+        }
         if (eventName === "play") {
           messagesNode.querySelectorAll(".voice-note audio").forEach((audio) => audio !== event.target && audio.pause());
         }
         if (eventName === "ended") {
-          event.target.currentTime = 0;
+          releaseAudio(event.target);
         }
         updateVoiceNote(note);
       },
@@ -2090,7 +2273,12 @@
     const audio = note.querySelector("audio");
     const wave = note.querySelector(".voice-wave");
     const rect = wave.getBoundingClientRect();
-    if (!Number.isFinite(audio.duration) || !rect.width) {
+    if (!rect.width) {
+      return;
+    }
+    if (!Number.isFinite(audio.duration)) {
+      ensureAudioSource(audio);
+      audio.addEventListener("loadedmetadata", () => seekVoiceNote(note, clientX), { once: true });
       return;
     }
     audio.currentTime = clamp((clientX - rect.left) / rect.width, 0, 1) * audio.duration;
@@ -2151,6 +2339,7 @@
     const audio = voiceNoteOf(button).querySelector("audio");
     if (button.classList.contains("voice-play")) {
       if (audio.paused) {
+        ensureAudioSource(audio);
         audio.play().catch(() => {});
       } else {
         audio.pause();
